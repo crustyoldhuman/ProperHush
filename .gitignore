@@ -1,0 +1,54 @@
+## Visual Studio / IDE
+.vs/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+*.userprefs
+*.rsuser
+*.vsidx
+*.dbmdl
+*.jfm
+
+## .NET Build & Publish Outputs
+[Bb]in/
+[Oo]bj/
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+[Aa]rm64/
+packages/
+artifacts/
+project.lock.json
+project.fragment.lock.json
+*.nupkg
+*.snupkg
+TestResults/
+*.trx
+*.coverage
+*.coveragexml
+
+## ProperHush Build Outputs & Local Runtime Files
+OutputBuilds/
+Installer/Dependencies/*.exe
+ProperHushSettings.json
+
+## Packages & Signing Certificates
+AppPackages/
+BundleArtifacts/
+*.msix
+*.msixbundle
+*.appx
+*.appxbundle
+*.appxsym
+*.cer
+*.pfx
+
+## OS / Temp Files
+*.log
+*.tmp
+*.bak
+*.cache
+Thumbs.db
+Desktop.ini

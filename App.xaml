@@ -1,0 +1,26 @@
+﻿<Application x:Class="ProperHush.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:sys="clr-namespace:System;assembly=System.Runtime"
+             ShutdownMode="OnExplicitShutdown">
+	<Application.Resources>
+		<ResourceDictionary>
+			<ResourceDictionary.MergedDictionaries>
+				<ResourceDictionary Source="Resources/TrayIconResources.xaml" />
+			</ResourceDictionary.MergedDictionaries>
+
+			<sys:Boolean x:Key="AreAnimationsEnabled">True</sys:Boolean>
+			<PopupAnimation x:Key="PopupAnimationMode">Fade</PopupAnimation>
+			<SolidColorBrush x:Key="WindowOuterBorderBrush" Color="#E6101014" />
+			<SolidColorBrush x:Key="SelectedTabBrush" Color="#F2202020" />
+			<SolidColorBrush x:Key="UnselectedTabBrush" Color="#F238383E" />
+			<SolidColorBrush x:Key="UnselectedTabHoverBrush" Color="#F246464E" />
+			<SolidColorBrush x:Key="DevicePopupSurfaceBrush" Color="#F228282E" />
+			<SolidColorBrush x:Key="DevicePopupBorderBrush" Color="#CC101014" />
+			<SolidColorBrush x:Key="ErrorBannerBackgroundBrush" Color="#CC3B181A" />
+			<SolidColorBrush x:Key="ScheduleToastBackgroundBrush" Color="#F23B181A" />
+			<SolidColorBrush x:Key="TrayMenuSurfaceBrush" Color="#DC202020" />
+			<SolidColorBrush x:Key="OptionWindowSurfaceBrush" Color="#F2202020" />
+		</ResourceDictionary>
+	</Application.Resources>
+</Application>
