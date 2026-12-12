@@ -103,7 +103,7 @@ CloseApplications=Yes, please!
 DontCloseApplications=No. I want this to fail.
 
 FinishedHeadingLabel=ProperHush, acquired!
-FinishedLabel=Congratulations! You did it. The ProperHush installation was successful and is now complete.%n%nIf you skipped the Equalizer-APO installation, you must install it before using ProperHush. If it's already on your machine, open ProperHush and a "Browse" button will be shown to point towards your E-APO folder to complete setup manually.%n*Note* A system restart is suggested after installing Equalizer-APO. 
+FinishedLabel=Congratulations! You did it. The ProperHush installation was successful and is now complete.%n%nIf you skipped the Equalizer-APO installation, you must install it before using ProperHush. If it's already on your machine, open ProperHush and a "Browse" button will be shown to point towards your E-APO folder to complete setup manually.
 ClickFinish=Hit the "Finish" button below to start using ProperHush now.%n%nHappy hushing! 
 
 ExitSetupTitle= Installation interrupted! 

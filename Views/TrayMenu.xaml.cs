@@ -36,6 +36,8 @@ public partial class TrayMenu : Window, ITrayPopupWindow
 
 	public void BeginSlideIn(PopupPlacement placement) => _popupController.BeginSlideIn(placement);
 
+	public void UpdatePlacement(PopupPlacement placement) => _popupController.UpdatePlacement(placement);
+
 	public Task BeginSlideOutAsync(PopupPlacement placement) => _popupController.BeginSlideOutAsync(placement);
 
 	protected override void OnSourceInitialized(EventArgs e)

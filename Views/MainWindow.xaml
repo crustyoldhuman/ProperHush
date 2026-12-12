@@ -5,8 +5,7 @@
         xmlns:controls="clr-namespace:ProperHush.Views.Controls"
         Title="ProperHush"
         Icon="pack://application:,,,/Assets/ProperHush.ico"
-        Width="360"
-        Height="340"
+        SizeToContent="WidthAndHeight"
         WindowStartupLocation="Manual"
         WindowStyle="None"
         AllowsTransparency="True"
@@ -14,6 +13,8 @@
         Background="Transparent"
         ShowInTaskbar="False"
         Topmost="True"
+        SnapsToDevicePixels="True"
+        UseLayoutRounding="True"
         FocusVisualStyle="{x:Null}">
 	<Window.Resources>
 		<SolidColorBrush x:Key="IconBrush" Color="#F3F4F6" />
@@ -1019,6 +1020,8 @@
 	<Grid x:Name="RootClipGrid"
           ClipToBounds="True">
 		<Border x:Name="RootBorder"
+                Width="320"
+                Height="300"
                 Margin="20"
                 Background="Transparent"
                 CornerRadius="10"
@@ -1026,11 +1029,8 @@
                 BorderBrush="{DynamicResource WindowOuterBorderBrush}"
                 SnapsToDevicePixels="True"
                 UseLayoutRounding="True">
-		<Border.CacheMode>
-			<BitmapCache RenderAtScale="1" SnapsToDevicePixels="True" />
-		</Border.CacheMode>
-		<Border.Effect>
-			<DropShadowEffect BlurRadius="20"
+			<Border.Effect>
+				<DropShadowEffect BlurRadius="20"
                               ShadowDepth="0"
                               Opacity="0.55"
                               Color="#000000" />
@@ -1140,7 +1140,8 @@
 							<StackPanel Orientation="Horizontal"
                                     VerticalAlignment="Center"
                                     Margin="10,0,28,0">
-								<Button Command="{Binding ToggleNightModeCommand}"
+								<Button x:Name="NightModeButton"
+                                    Command="{Binding ToggleNightModeCommand}"
                                     ToolTip="Night Mode">
 									<Button.Style>
 										<Style TargetType="Button" BasedOn="{StaticResource ModeIconButtonStyle}">
@@ -1160,7 +1161,9 @@
 											</Style.Triggers>
 										</Style>
 									</Button.Style>
-									<Viewbox Stretch="Uniform">
+									<Viewbox Width="82"
+                                             Height="82"
+                                             Stretch="Uniform">
 										<Canvas Width="24" Height="24">
 											<Path Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                                               Data="M 20.95,12.95 A 9,9 0 1,1 11.05,3.05 A 7,7 0 0,0 20.95,12.95 Z" />
@@ -1189,7 +1192,8 @@
 
 							<StackPanel Orientation="Horizontal"
                                     VerticalAlignment="Center">
-								<Button Command="{Binding ToggleVoiceBoostCommand}"
+								<Button x:Name="VoiceBoostButton"
+                                    Command="{Binding ToggleVoiceBoostCommand}"
                                     ToolTip="Voice Boost">
 									<Button.Style>
 										<Style TargetType="Button" BasedOn="{StaticResource ModeIconButtonStyle}">
@@ -1209,7 +1213,9 @@
 											</Style.Triggers>
 										</Style>
 									</Button.Style>
-									<Viewbox Stretch="Uniform">
+									<Viewbox Width="82"
+                                             Height="82"
+                                             Stretch="Uniform">
 										<Canvas Width="24" Height="24">
 											<Path Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                                               Data="M 8.0,3.0 C 11.4,3.0 13.4,5.2 13.3,8.2 L 13.1,9.0 L 14.7,11.2 C 14.9,11.5 14.7,11.9 14.3,12.0 L 13.3,12.1 C 13.6,12.4 13.7,12.8 13.4,13.1 L 11.9,13.7 L 13.3,14.4 C 13.5,14.8 13.4,16.1 12.7,16.4 C 12.1,16.6 11.3,16.6 10.6,16.7 C 10.5,17.6 10.6,18.4 11.1,19.1 C 11.8,19.9 12.8,20.4 13.2,21.5 L 2.0,21.5 C 2.4,20.2 3.7,19.4 4.5,18.3 C 4.9,17.5 4.8,16.2 4.3,15.1 C 2.6,13.2 2.2,10.5 2.6,8.0 C 3.1,5.0 5.2,3.0 8.0,3.0 Z" />

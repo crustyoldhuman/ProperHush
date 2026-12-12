@@ -61,12 +61,11 @@
                 Background="{DynamicResource TrayMenuSurfaceBrush}"
                 CornerRadius="10"
                 BorderThickness="1"
-                BorderBrush="{DynamicResource WindowOuterBorderBrush}">
-		<Border.CacheMode>
-			<BitmapCache RenderAtScale="1" SnapsToDevicePixels="True" />
-		</Border.CacheMode>
-		<Border.Effect>
-			<DropShadowEffect BlurRadius="20"
+                BorderBrush="{DynamicResource WindowOuterBorderBrush}"
+                SnapsToDevicePixels="True"
+                UseLayoutRounding="True">
+			<Border.Effect>
+				<DropShadowEffect BlurRadius="20"
                               ShadowDepth="0"
                               Opacity="0.55"
                               Color="#000000" />

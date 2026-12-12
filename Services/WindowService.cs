@@ -6,6 +6,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Microsoft.Win32;
 using ProperHush.Views;
 
@@ -15,7 +16,7 @@ public sealed partial class WindowService(
 	Func<MainWindow> mainWindowFactory,
 	Func<TrayMenu> trayMenuFactory,
 	Func<OptionWindow> optionWindowFactory,
-	IEapoConfigService eapoConfigService) : IWindowService
+	IEapoConfigService eapoConfigService) : IWindowService, IDisposable
 {
 	private const int DeactivateReopenSuppressMs = 350;
 	private const int StartupTrayRectMaxAttempts = 6;
@@ -31,10 +32,25 @@ public sealed partial class WindowService(
 	private const uint AbeTop = 1;
 	private const uint AbeRight = 2;
 	private const uint AbeBottom = 3;
+	private const uint WsPopup = 0x80000000;
+	private const uint WsExToolWindow = 0x00000080;
+	private const uint WsExNoActivate = 0x08000000;
+	private const uint SwpNoSize = 0x0001;
+	private const uint SwpNoZOrder = 0x0004;
+	private const uint SwpNoActivate = 0x0010;
+	private const int WhMouseLl = 14;
+	private const int WmLButtonDown = 0x0201;
+	private const int WmRButtonDown = 0x0204;
+	private const int WmMButtonDown = 0x0207;
+	private const int WmXButtonDown = 0x020B;
+
+	[UnmanagedFunctionPointer(CallingConvention.Winapi)]
+	private delegate nint LowLevelMouseProc(int nCode, nint wParam, nint lParam);
 
 	private MainWindow? _mainWindow;
 	private TrayMenu? _trayMenuWindow;
 	private OptionWindow? _optionWindow;
+	private HwndSource? _popupOwnerSource;
 	private Guid _trayIconGuid;
 	private CancellationTokenSource? _startupShowCts;
 	private bool _isExiting;
@@ -44,6 +60,13 @@ public sealed partial class WindowService(
 	private long _lastTrayMenuDeactivatedTick;
 	private PopupPlacement _lastMainPlacement;
 	private PopupPlacement _lastTrayMenuPlacement;
+	private LowLevelMouseProc? _mouseHookProc;
+	private nint _mouseHookProcPtr;
+	private nint _mouseHookHandle;
+	private ITrayPopupWindow? _inactiveMonitoredPopup;
+	private nint _inactiveMonitoredHwnd;
+	private PopupPlacement _inactiveMonitoredPlacement;
+	private bool _inactiveDismissQueued;
 
 	public void SetTrayIconGuid(Guid trayIconGuid)
 	{
@@ -64,6 +87,7 @@ public sealed partial class WindowService(
 		}
 
 		_isMainModalDialogOpen = true;
+		StopInactiveDismissMonitor();
 		try
 		{
 			bool? result = _mainWindow is not null && _mainWindow.IsVisible
@@ -84,6 +108,7 @@ public sealed partial class WindowService(
 				}
 
 				_mainWindow.Activate();
+				UpdateInactiveDismissMonitor(_mainWindow, _lastMainPlacement);
 			}
 		}
 	}
@@ -107,6 +132,7 @@ public sealed partial class WindowService(
 
 		if (_mainWindow is not null && _mainWindow.IsEffectivelyVisible)
 		{
+			StopInactiveDismissMonitorIfTarget(_mainWindow);
 			_transitionVersion++;
 			_ = _mainWindow.BeginSlideOutAsync(_lastMainPlacement);
 			return;
@@ -127,6 +153,7 @@ public sealed partial class WindowService(
 
 		if (_trayMenuWindow is not null && _trayMenuWindow.IsEffectivelyVisible)
 		{
+			StopInactiveDismissMonitorIfTarget(_trayMenuWindow);
 			_transitionVersion++;
 			_ = _trayMenuWindow.BeginSlideOutAsync(_lastTrayMenuPlacement);
 			return;
@@ -147,23 +174,35 @@ public sealed partial class WindowService(
 
 		if (_trayMenuWindow is not null && _trayMenuWindow.IsEffectivelyVisible)
 		{
+			StopInactiveDismissMonitorIfTarget(_trayMenuWindow);
 			_transitionVersion++;
 			_ = _trayMenuWindow.BeginSlideOutAsync(_lastTrayMenuPlacement);
 		}
 
-		if (_optionWindow is null)
+		bool isNewWindow = _optionWindow is null;
+		nint targetMonitor = nint.Zero;
+		if (isNewWindow)
 		{
+			targetMonitor = GetCursorPos(out POINT cursorPoint)
+				? MonitorFromPoint(cursorPoint, MonitorDefaultToNearest)
+				: MonitorFromWindow(nint.Zero, MonitorDefaultToPrimary);
 			_optionWindow = optionWindowFactory();
 			_optionWindow.Closed += OnOptionWindowClosed;
+			PositionWindowCenteredOnMonitor(_optionWindow, targetMonitor);
 		}
 		else
 		{
-			_optionWindow.CancelCloseAndFadeIn();
+			_optionWindow!.CancelCloseAndFadeIn();
 		}
 
 		if (!_optionWindow.IsVisible)
 		{
 			_optionWindow.Show();
+			if (isNewWindow)
+			{
+				_optionWindow.UpdateLayout();
+				PositionWindowCenteredOnMonitor(_optionWindow, targetMonitor);
+			}
 		}
 
 		if (_optionWindow.WindowState == WindowState.Minimized)
@@ -185,6 +224,7 @@ public sealed partial class WindowService(
 		_isExiting = true;
 		_transitionVersion++;
 		CancelPendingStartupShow();
+		StopInactiveDismissMonitor();
 		eapoConfigService.DisableForShutdown();
 
 		if (_optionWindow is not null)
@@ -198,6 +238,9 @@ public sealed partial class WindowService(
 		if (_trayMenuWindow is not null)
 		{
 			_trayMenuWindow.Deactivated -= OnTrayMenuDeactivated;
+			_trayMenuWindow.Activated -= OnPopupActivated;
+			_trayMenuWindow.IsVisibleChanged -= OnPopupIsVisibleChanged;
+			_trayMenuWindow.DpiChanged -= OnTrayMenuDpiChanged;
 			_trayMenuWindow.AllowClose = true;
 			_trayMenuWindow.Close();
 		}
@@ -205,11 +248,42 @@ public sealed partial class WindowService(
 		if (_mainWindow is not null)
 		{
 			_mainWindow.Deactivated -= OnMainWindowDeactivated;
+			_mainWindow.Activated -= OnPopupActivated;
+			_mainWindow.IsVisibleChanged -= OnPopupIsVisibleChanged;
+			_mainWindow.DpiChanged -= OnMainWindowDpiChanged;
 			_mainWindow.AllowClose = true;
 			_mainWindow.Close();
 		}
 
 		Application.Current.Shutdown();
+	}
+
+	public void Dispose()
+	{
+		StopInactiveDismissMonitor();
+		_popupOwnerSource?.Dispose();
+		_popupOwnerSource = null;
+	}
+
+	private nint EnsurePopupOwnerHandle()
+	{
+		if (_popupOwnerSource is not null && !_popupOwnerSource.IsDisposed)
+		{
+			return _popupOwnerSource.Handle;
+		}
+
+		HwndSourceParameters parameters = new("ProperHushPopupOwner")
+		{
+			Width = 0,
+			Height = 0,
+			PositionX = 0,
+			PositionY = 0,
+			WindowStyle = unchecked((int)WsPopup),
+			ExtendedWindowStyle = (int)(WsExToolWindow | WsExNoActivate)
+		};
+
+		_popupOwnerSource = new HwndSource(parameters);
+		return _popupOwnerSource.Handle;
 	}
 
 	private async Task ShowMainWindowAfterTrayLayoutAsync()
@@ -255,6 +329,7 @@ public sealed partial class WindowService(
 		{
 			if (_trayMenuWindow.IsEffectivelyVisible)
 			{
+				StopInactiveDismissMonitorIfTarget(_trayMenuWindow);
 				await _trayMenuWindow.BeginSlideOutAsync(_lastTrayMenuPlacement);
 			}
 			else if (!_trayMenuWindow.ActiveSlideOutTask.IsCompleted)
@@ -279,6 +354,7 @@ public sealed partial class WindowService(
 		{
 			if (_mainWindow.IsEffectivelyVisible)
 			{
+				StopInactiveDismissMonitorIfTarget(_mainWindow);
 				await _mainWindow.BeginSlideOutAsync(_lastMainPlacement);
 			}
 			else if (!_mainWindow.ActiveSlideOutTask.IsCompleted)
@@ -307,7 +383,11 @@ public sealed partial class WindowService(
 		if (_mainWindow is null)
 		{
 			_mainWindow = mainWindowFactory();
+			new WindowInteropHelper(_mainWindow).Owner = EnsurePopupOwnerHandle();
 			_mainWindow.Deactivated += OnMainWindowDeactivated;
+			_mainWindow.Activated += OnPopupActivated;
+			_mainWindow.IsVisibleChanged += OnPopupIsVisibleChanged;
+			_mainWindow.DpiChanged += OnMainWindowDpiChanged;
 		}
 
 		_lastMainPlacement = ShowPopupInternal(_mainWindow, anchorToCursor, overrideCursorPoint);
@@ -318,7 +398,11 @@ public sealed partial class WindowService(
 		if (_trayMenuWindow is null)
 		{
 			_trayMenuWindow = trayMenuFactory();
+			new WindowInteropHelper(_trayMenuWindow).Owner = EnsurePopupOwnerHandle();
 			_trayMenuWindow.Deactivated += OnTrayMenuDeactivated;
+			_trayMenuWindow.Activated += OnPopupActivated;
+			_trayMenuWindow.IsVisibleChanged += OnPopupIsVisibleChanged;
+			_trayMenuWindow.DpiChanged += OnTrayMenuDpiChanged;
 		}
 
 		_lastTrayMenuPlacement = ShowPopupInternal(_trayMenuWindow, anchorToCursor, overrideCursorPoint);
@@ -334,6 +418,8 @@ public sealed partial class WindowService(
 		{
 			popup.PrepareSlideIn(placement);
 			window.Show();
+			window.InvalidateMeasure();
+			window.UpdateLayout();
 			placement = ComputePlacement(popup, anchorToCursor, overrideCursorPoint);
 			popup.PrepareSlideIn(placement);
 		}
@@ -351,6 +437,7 @@ public sealed partial class WindowService(
 
 		window.Activate();
 		popup.BeginSlideIn(placement);
+		UpdateInactiveDismissMonitor(popup, placement);
 
 		return placement;
 	}
@@ -364,6 +451,7 @@ public sealed partial class WindowService(
 
 		if (_mainWindow is not null && _mainWindow.IsEffectivelyVisible && !_mainWindow.AllowClose)
 		{
+			StopInactiveDismissMonitorIfTarget(_mainWindow);
 			_lastMainDeactivatedTick = Environment.TickCount64;
 			_ = _mainWindow.BeginSlideOutAsync(_lastMainPlacement);
 		}
@@ -373,8 +461,200 @@ public sealed partial class WindowService(
 	{
 		if (_trayMenuWindow is not null && _trayMenuWindow.IsEffectivelyVisible && !_trayMenuWindow.AllowClose)
 		{
+			StopInactiveDismissMonitorIfTarget(_trayMenuWindow);
 			_lastTrayMenuDeactivatedTick = Environment.TickCount64;
 			_ = _trayMenuWindow.BeginSlideOutAsync(_lastTrayMenuPlacement);
+		}
+	}
+
+	private void OnPopupActivated(object? sender, EventArgs e)
+	{
+		if (_inactiveMonitoredPopup is not null && ReferenceEquals(sender, _inactiveMonitoredPopup.Window))
+		{
+			StopInactiveDismissMonitor();
+		}
+	}
+
+	private void OnPopupIsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+	{
+		if (e.NewValue is false && _inactiveMonitoredPopup is not null && ReferenceEquals(sender, _inactiveMonitoredPopup.Window))
+		{
+			StopInactiveDismissMonitor();
+		}
+	}
+
+	private void UpdateInactiveDismissMonitor(ITrayPopupWindow popup, PopupPlacement placement)
+	{
+		StopInactiveDismissMonitor();
+
+		if (_isExiting || !popup.IsEffectivelyVisible)
+		{
+			return;
+		}
+
+		Window window = popup.Window;
+		nint hwnd = new WindowInteropHelper(window).Handle;
+		if (hwnd == nint.Zero || (window.IsActive && GetForegroundWindow() == hwnd))
+		{
+			return;
+		}
+
+		_mouseHookProc ??= OnLowLevelMouseProc;
+		if (_mouseHookProcPtr == nint.Zero)
+		{
+			_mouseHookProcPtr = Marshal.GetFunctionPointerForDelegate(_mouseHookProc);
+		}
+
+		nint moduleHandle = GetModuleHandleW(nint.Zero);
+		nint hookHandle = SetWindowsHookExW(WhMouseLl, _mouseHookProcPtr, moduleHandle, 0);
+		if (hookHandle == nint.Zero)
+		{
+			return;
+		}
+
+		_mouseHookHandle = hookHandle;
+		_inactiveMonitoredPopup = popup;
+		_inactiveMonitoredHwnd = hwnd;
+		_inactiveMonitoredPlacement = placement;
+		_inactiveDismissQueued = false;
+	}
+
+	private void StopInactiveDismissMonitorIfTarget(ITrayPopupWindow popup)
+	{
+		if (ReferenceEquals(_inactiveMonitoredPopup, popup))
+		{
+			StopInactiveDismissMonitor();
+		}
+	}
+
+	private void StopInactiveDismissMonitor()
+	{
+		nint hookHandle = _mouseHookHandle;
+		_mouseHookHandle = nint.Zero;
+		_inactiveMonitoredPopup = null;
+		_inactiveMonitoredHwnd = nint.Zero;
+		_inactiveDismissQueued = false;
+
+		if (hookHandle != nint.Zero)
+		{
+			UnhookWindowsHookEx(hookHandle);
+		}
+	}
+
+	private unsafe nint OnLowLevelMouseProc(int nCode, nint wParam, nint lParam)
+	{
+		if (nCode >= 0 && !_inactiveDismissQueued && IsMouseDownMessage(wParam))
+		{
+			ITrayPopupWindow? popup = _inactiveMonitoredPopup;
+			nint hwnd = _inactiveMonitoredHwnd;
+			if (popup is not null && hwnd != nint.Zero && lParam != nint.Zero)
+			{
+				POINT clickPoint = ((MSLLHOOKSTRUCT*)lParam)->pt;
+				if (!IsPointInsidePopupCard(hwnd, _inactiveMonitoredPlacement, clickPoint))
+				{
+					_inactiveDismissQueued = true;
+					Application.Current?.Dispatcher.BeginInvoke(
+						DispatcherPriority.Send,
+						() => DismissInactivePopup(popup));
+				}
+			}
+		}
+
+		return CallNextHookEx(_mouseHookHandle, nCode, wParam, lParam);
+	}
+
+	private void DismissInactivePopup(ITrayPopupWindow popup)
+	{
+		StopInactiveDismissMonitor();
+
+		if (_isExiting || !popup.IsEffectivelyVisible || popup.AllowClose)
+		{
+			return;
+		}
+
+		if (ReferenceEquals(popup, _mainWindow))
+		{
+			if (_isMainModalDialogOpen)
+			{
+				return;
+			}
+
+			_lastMainDeactivatedTick = Environment.TickCount64;
+			_ = _mainWindow.BeginSlideOutAsync(_lastMainPlacement);
+		}
+		else if (ReferenceEquals(popup, _trayMenuWindow))
+		{
+			_lastTrayMenuDeactivatedTick = Environment.TickCount64;
+			_ = _trayMenuWindow.BeginSlideOutAsync(_lastTrayMenuPlacement);
+		}
+	}
+
+	private static bool IsMouseDownMessage(nint wParam)
+	{
+		int message = (int)wParam;
+		return message is WmLButtonDown or WmRButtonDown or WmMButtonDown or WmXButtonDown;
+	}
+
+	private static bool IsPointInsidePopupCard(nint hwnd, PopupPlacement placement, POINT point)
+	{
+		if (!GetWindowRect(hwnd, out RECT rect))
+		{
+			return false;
+		}
+
+		int shadowInsetX = (int)Math.Round(ShadowMarginDip * placement.DpiScaleX);
+		int shadowInsetY = (int)Math.Round(ShadowMarginDip * placement.DpiScaleY);
+		int cardLeft = rect.Left + shadowInsetX;
+		int cardTop = rect.Top + shadowInsetY;
+		int cardRight = rect.Right - shadowInsetX;
+		int cardBottom = rect.Bottom - shadowInsetY;
+
+		return point.X >= cardLeft && point.X < cardRight &&
+			   point.Y >= cardTop && point.Y < cardBottom;
+	}
+
+	private void OnMainWindowDpiChanged(object sender, DpiChangedEventArgs e)
+	{
+		if (_mainWindow is not null && _mainWindow.IsEffectivelyVisible && !_isExiting)
+		{
+			_mainWindow.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+			{
+				if (_mainWindow is null || !_mainWindow.IsEffectivelyVisible || _isExiting)
+				{
+					return;
+				}
+
+				_mainWindow.UpdateLayout();
+				_lastMainPlacement = ComputePlacement(_mainWindow, anchorToCursor: false, overrideCursorPoint: null);
+				_mainWindow.UpdatePlacement(_lastMainPlacement);
+				if (ReferenceEquals(_inactiveMonitoredPopup, _mainWindow))
+				{
+					_inactiveMonitoredPlacement = _lastMainPlacement;
+				}
+			});
+		}
+	}
+
+	private void OnTrayMenuDpiChanged(object sender, DpiChangedEventArgs e)
+	{
+		if (_trayMenuWindow is not null && _trayMenuWindow.IsEffectivelyVisible && !_isExiting)
+		{
+			_trayMenuWindow.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+			{
+				if (_trayMenuWindow is null || !_trayMenuWindow.IsEffectivelyVisible || _isExiting)
+				{
+					return;
+				}
+
+				_trayMenuWindow.InvalidateMeasure();
+				_trayMenuWindow.UpdateLayout();
+				_lastTrayMenuPlacement = ComputePlacement(_trayMenuWindow, anchorToCursor: false, overrideCursorPoint: null);
+				_trayMenuWindow.UpdatePlacement(_lastTrayMenuPlacement);
+				if (ReferenceEquals(_inactiveMonitoredPopup, _trayMenuWindow))
+				{
+					_inactiveMonitoredPlacement = _lastTrayMenuPlacement;
+				}
+			});
 		}
 	}
 
@@ -382,6 +662,66 @@ public sealed partial class WindowService(
 	{
 		_optionWindow?.Closed -= OnOptionWindowClosed;
 		_optionWindow = null;
+	}
+
+	private static void PositionWindowCenteredOnMonitor(Window window, nint monitor)
+	{
+		if (monitor == nint.Zero)
+		{
+			monitor = MonitorFromWindow(nint.Zero, MonitorDefaultToPrimary);
+		}
+
+		MONITORINFO monitorInfo = new() { cbSize = Marshal.SizeOf<MONITORINFO>() };
+		if (!GetMonitorInfoW(monitor, ref monitorInfo))
+		{
+			return;
+		}
+
+		RECT work = monitorInfo.rcWork;
+		WindowInteropHelper interopHelper = new(window);
+		nint hwnd = interopHelper.Handle;
+		if (hwnd == nint.Zero)
+		{
+			hwnd = interopHelper.EnsureHandle();
+		}
+
+		if (hwnd == nint.Zero)
+		{
+			return;
+		}
+
+		if (GetDpiForMonitor(monitor, MdtEffectiveDpi, out uint monitorDpiX, out _) == SOk && monitorDpiX > 0)
+		{
+			uint currentDpi = GetDpiForWindow(hwnd);
+			if (currentDpi != 0 && currentDpi != monitorDpiX)
+			{
+				SetWindowPos(hwnd, nint.Zero, work.Left, work.Top, 0, 0, SwpNoSize | SwpNoZOrder | SwpNoActivate);
+			}
+		}
+
+		if (!GetWindowRect(hwnd, out RECT rect))
+		{
+			return;
+		}
+
+		int windowWidth = rect.Right - rect.Left;
+		int windowHeight = rect.Bottom - rect.Top;
+		int workWidth = work.Right - work.Left;
+		int workHeight = work.Bottom - work.Top;
+		int targetX = work.Left + Math.Max(0, (workWidth - windowWidth) / 2);
+		int targetY = work.Top + Math.Max(0, (workHeight - windowHeight) / 2);
+
+		SetWindowPos(hwnd, nint.Zero, targetX, targetY, 0, 0, SwpNoSize | SwpNoZOrder | SwpNoActivate);
+
+		if (GetWindowRect(hwnd, out RECT actualRect) &&
+			(actualRect.Left != targetX || actualRect.Top != targetY))
+		{
+			int actualWidth = actualRect.Right - actualRect.Left;
+			int actualHeight = actualRect.Bottom - actualRect.Top;
+			int adjustedX = work.Left + Math.Max(0, (workWidth - actualWidth) / 2);
+			int adjustedY = work.Top + Math.Max(0, (workHeight - actualHeight) / 2);
+			SetWindowPos(hwnd, nint.Zero, adjustedX, adjustedY, 0, 0, SwpNoSize | SwpNoZOrder | SwpNoActivate);
+		}
 	}
 
 	private PopupPlacement ComputePlacement(ITrayPopupWindow popup, bool anchorToCursor, POINT? overrideCursorPoint)
@@ -420,8 +760,29 @@ public sealed partial class WindowService(
 		}
 
 		double clipInsetDip = Math.Max(0, ShadowMarginDip - TaskbarGapDip);
-		int winWidthPx = (int)Math.Round(widthDip * dpiScaleX);
-		int winHeightPx = (int)Math.Round(heightDip * dpiScaleY);
+		int expectedWidthPx = (int)Math.Round(widthDip * dpiScaleX);
+		int expectedHeightPx = (int)Math.Round(heightDip * dpiScaleY);
+		int winWidthPx = expectedWidthPx;
+		int winHeightPx = expectedHeightPx;
+		nint hwnd = new WindowInteropHelper(window).Handle;
+		if (window.IsVisible &&
+			window.SizeToContent != SizeToContent.Manual &&
+			hwnd != nint.Zero &&
+			GetDpiForWindow(hwnd) == (uint)Math.Round(dpiScaleX * 96.0) &&
+			GetWindowRect(hwnd, out RECT windowRect) &&
+			windowRect.Right > windowRect.Left &&
+			windowRect.Bottom > windowRect.Top)
+		{
+			int rectWidthPx = windowRect.Right - windowRect.Left;
+			int rectHeightPx = windowRect.Bottom - windowRect.Top;
+			if (Math.Abs(rectWidthPx - expectedWidthPx) <= 2 &&
+				Math.Abs(rectHeightPx - expectedHeightPx) <= 2)
+			{
+				winWidthPx = rectWidthPx;
+				winHeightPx = rectHeightPx;
+			}
+		}
+
 		int adjustedMarginX = (int)Math.Round(clipInsetDip * dpiScaleX);
 		int adjustedMarginY = (int)Math.Round(clipInsetDip * dpiScaleY);
 
@@ -431,7 +792,7 @@ public sealed partial class WindowService(
 			Rect fallbackWorkArea = SystemParameters.WorkArea;
 			int fbTargetX = (int)Math.Round((fallbackWorkArea.Right - widthDip + clipInsetDip) * dpiScaleX);
 			int fbTargetY = (int)Math.Round((fallbackWorkArea.Bottom - heightDip + clipInsetDip) * dpiScaleY);
-			return new PopupPlacement(TaskbarEdge.Bottom, fbTargetX, fbTargetY, dpiScaleX, dpiScaleY, clipInsetDip);
+			return new PopupPlacement(TaskbarEdge.Bottom, fbTargetX, fbTargetY, winWidthPx, winHeightPx, 0, 0, dpiScaleX, dpiScaleY, clipInsetDip);
 		}
 
 		RECT work = monitorInfo.rcWork;
@@ -491,7 +852,7 @@ public sealed partial class WindowService(
 		targetX = Math.Clamp(targetX, minLeft, maxLeft);
 		targetY = Math.Clamp(targetY, minTop, maxTop);
 
-		return new PopupPlacement(edge, targetX, targetY, dpiScaleX, dpiScaleY, clipInsetDip);
+		return new PopupPlacement(edge, targetX, targetY, winWidthPx, winHeightPx, work.Left, work.Top, dpiScaleX, dpiScaleY, clipInsetDip);
 	}
 
 	private static TaskbarEdge ResolveTaskbarEdge(RECT work, RECT bounds, POINT anchorPoint)
@@ -661,9 +1022,46 @@ public sealed partial class WindowService(
 		public RAW_GUID guidItem;
 	}
 
+	[StructLayout(LayoutKind.Sequential)]
+	private struct MSLLHOOKSTRUCT
+	{
+		public POINT pt;
+		public uint mouseData;
+		public uint flags;
+		public uint time;
+		public nuint dwExtraInfo;
+	}
+
+	[LibraryImport("kernel32.dll", EntryPoint = "GetModuleHandleW", SetLastError = true)]
+	private static partial nint GetModuleHandleW(nint lpModuleName);
+
 	[LibraryImport("user32.dll", SetLastError = true)]
 	[return: MarshalAs(UnmanagedType.Bool)]
 	private static partial bool GetCursorPos(out POINT lpPoint);
+
+	[LibraryImport("user32.dll", SetLastError = false)]
+	private static partial nint GetForegroundWindow();
+
+	[LibraryImport("user32.dll", SetLastError = true)]
+	[return: MarshalAs(UnmanagedType.Bool)]
+	private static partial bool GetWindowRect(nint hWnd, out RECT lpRect);
+
+	[LibraryImport("user32.dll", EntryPoint = "SetWindowsHookExW", SetLastError = true)]
+	private static partial nint SetWindowsHookExW(int idHook, nint lpfn, nint hMod, uint dwThreadId);
+
+	[LibraryImport("user32.dll", SetLastError = true)]
+	[return: MarshalAs(UnmanagedType.Bool)]
+	private static partial bool UnhookWindowsHookEx(nint hhk);
+
+	[LibraryImport("user32.dll", SetLastError = false)]
+	private static partial nint CallNextHookEx(nint hhk, int nCode, nint wParam, nint lParam);
+
+	[LibraryImport("user32.dll", SetLastError = false)]
+	private static partial uint GetDpiForWindow(nint hwnd);
+
+	[LibraryImport("user32.dll", SetLastError = true)]
+	[return: MarshalAs(UnmanagedType.Bool)]
+	private static partial bool SetWindowPos(nint hWnd, nint hWndInsertAfter, int x, int y, int cx, int cy, uint uFlags);
 
 	[LibraryImport("user32.dll", SetLastError = false)]
 	[return: MarshalAs(UnmanagedType.Bool)]

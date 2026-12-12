@@ -38,6 +38,7 @@ public partial class MainWindow : Window, ITrayPopupWindow
 	private readonly DispatcherTimer _minuteScrollHighlightTimer;
 	private Button? _activeHourHighlightButton;
 	private Button? _activeMinuteHighlightButton;
+	private bool _isClosed;
 
 	public bool AllowClose { get; set; }
 
@@ -100,6 +101,8 @@ public partial class MainWindow : Window, ITrayPopupWindow
 		_popupController.BeginSlideIn(placement);
 	}
 
+	public void UpdatePlacement(PopupPlacement placement) => _popupController.UpdatePlacement(placement);
+
 	public Task BeginSlideOutAsync(PopupPlacement placement)
 	{
 		ResetKeyboardFocus();
@@ -110,6 +113,12 @@ public partial class MainWindow : Window, ITrayPopupWindow
 	{
 		base.OnSourceInitialized(e);
 		_popupController.ApplyToolWindowStyle();
+	}
+
+	protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
+	{
+		base.OnDpiChanged(oldDpi, newDpi);
+		RefreshDpiSensitiveVisuals();
 	}
 
 	protected override void OnPreviewMouseDown(MouseButtonEventArgs e)
@@ -133,6 +142,7 @@ public partial class MainWindow : Window, ITrayPopupWindow
 			return;
 		}
 
+		_isClosed = true;
 		_viewModel.ScheduledEventFocusRequested -= OnScheduledEventFocusRequested;
 		_viewModel.PropertyChanged -= OnViewModelPropertyChanged;
 		_visualSettingsService.SettingsChanged -= OnVisualSettingsChanged;
@@ -140,6 +150,33 @@ public partial class MainWindow : Window, ITrayPopupWindow
 		NotifyWindowVisibility(false);
 		_popupController.CompletePendingSlideOut();
 		base.OnClosing(e);
+	}
+
+	private void RefreshDpiSensitiveVisuals()
+	{
+		if (_isClosed)
+		{
+			return;
+		}
+
+		RootBorder.Effect = null;
+		NightModeButton.Effect = null;
+		VoiceBoostButton.Effect = null;
+		InvalidateMeasure();
+		InvalidateArrange();
+
+		Dispatcher.BeginInvoke(DispatcherPriority.Render, () =>
+		{
+			if (_isClosed)
+			{
+				return;
+			}
+
+			NightModeButton.ClearValue(EffectProperty);
+			VoiceBoostButton.ClearValue(EffectProperty);
+			UpdateWindowShadow();
+			InvalidateVisual();
+		});
 	}
 
 	private void OnVisualSettingsChanged(object? sender, EventArgs e)

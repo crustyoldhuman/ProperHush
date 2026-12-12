@@ -21,6 +21,10 @@ public readonly record struct PopupPlacement(
 	TaskbarEdge Edge,
 	int TargetX,
 	int TargetY,
+	int TargetWidthPx,
+	int TargetHeightPx,
+	int MonitorWorkLeft,
+	int MonitorWorkTop,
 	double DpiScaleX,
 	double DpiScaleY,
 	double ClipInsetDip);
@@ -34,6 +38,7 @@ public interface ITrayPopupWindow
 	Size GetExpectedSize();
 	void PrepareSlideIn(PopupPlacement placement);
 	void BeginSlideIn(PopupPlacement placement);
+	void UpdatePlacement(PopupPlacement placement);
 	Task BeginSlideOutAsync(PopupPlacement placement);
 }
 
@@ -75,20 +80,21 @@ internal sealed partial class TrayPopupController(
 		}
 
 		nint exStyle = GetWindowLongPtr(hwnd, GwlExStyle);
-		exStyle = (exStyle | WsExToolWindow) & ~WsExAppWindow;
+		exStyle &= ~(WsExToolWindow | WsExAppWindow);
 		SetWindowLongPtr(hwnd, GwlExStyle, exStyle);
 	}
 
 	public Size GetExpectedSize()
 	{
-		if (window.ActualWidth > 0 && window.ActualHeight > 0)
-		{
-			return new Size(window.ActualWidth, window.ActualHeight);
-		}
-
-		if (!double.IsNaN(window.Width) && !double.IsNaN(window.Height))
+		if (window.SizeToContent == SizeToContent.Manual &&
+			!double.IsNaN(window.Width) && !double.IsNaN(window.Height))
 		{
 			return new Size(window.Width, window.Height);
+		}
+
+		if (window.IsVisible && window.ActualWidth > 0 && window.ActualHeight > 0)
+		{
+			return new Size(window.ActualWidth, window.ActualHeight);
 		}
 
 		double availableWidth = double.IsNaN(window.Width) ? double.PositiveInfinity : window.Width;
@@ -303,6 +309,13 @@ internal sealed partial class TrayPopupController(
 		slideTransform.BeginAnimation(axisProperty, slideIn);
 	}
 
+	public void UpdatePlacement(PopupPlacement placement)
+	{
+		CurrentPlacement = placement;
+		ApplyWindowPosition(placement);
+		UpdateClip(placement);
+	}
+
 	public void CompletePendingSlideOut()
 	{
 		TaskCompletionSource? tcs = _activeSlideOutTcs;
@@ -312,15 +325,67 @@ internal sealed partial class TrayPopupController(
 
 	private void ApplyWindowPosition(PopupPlacement placement)
 	{
-		nint hwnd = new WindowInteropHelper(window).Handle;
-		if (hwnd != nint.Zero)
+		WindowInteropHelper interopHelper = new(window);
+		nint hwnd = interopHelper.Handle;
+		if (hwnd == nint.Zero)
 		{
-			SetWindowPos(hwnd, nint.Zero, placement.TargetX, placement.TargetY, 0, 0, SwpNoSize | SwpNoZOrder | SwpNoActivate);
+			hwnd = interopHelper.EnsureHandle();
 		}
-		else
+
+		if (hwnd == nint.Zero)
 		{
 			window.Left = placement.TargetX / placement.DpiScaleX;
 			window.Top = placement.TargetY / placement.DpiScaleY;
+			return;
+		}
+
+		uint targetDpi = (uint)Math.Round(placement.DpiScaleX * 96.0);
+		uint currentDpi = GetDpiForWindow(hwnd);
+		if (currentDpi != 0 && targetDpi != 0 && currentDpi != targetDpi)
+		{
+			SetWindowPos(
+				hwnd,
+				nint.Zero,
+				placement.MonitorWorkLeft,
+				placement.MonitorWorkTop,
+				0,
+				0,
+				SwpNoSize | SwpNoZOrder | SwpNoActivate);
+		}
+
+		bool needsSizeCorrection = placement.TargetWidthPx > 0 &&
+			placement.TargetHeightPx > 0 &&
+			GetWindowRect(hwnd, out RECT currentRect) &&
+			(Math.Abs((currentRect.Right - currentRect.Left) - placement.TargetWidthPx) > 2 ||
+			 Math.Abs((currentRect.Bottom - currentRect.Top) - placement.TargetHeightPx) > 2);
+
+		SetWindowPos(
+			hwnd,
+			nint.Zero,
+			placement.TargetX,
+			placement.TargetY,
+			needsSizeCorrection ? placement.TargetWidthPx : 0,
+			needsSizeCorrection ? placement.TargetHeightPx : 0,
+			(needsSizeCorrection ? 0u : SwpNoSize) | SwpNoZOrder | SwpNoActivate);
+
+		if (GetWindowRect(hwnd, out RECT actualRect))
+		{
+			bool retryResize = placement.TargetWidthPx > 0 &&
+				placement.TargetHeightPx > 0 &&
+				(Math.Abs((actualRect.Right - actualRect.Left) - placement.TargetWidthPx) > 2 ||
+				 Math.Abs((actualRect.Bottom - actualRect.Top) - placement.TargetHeightPx) > 2);
+
+			if (actualRect.Left != placement.TargetX || actualRect.Top != placement.TargetY || retryResize)
+			{
+				SetWindowPos(
+					hwnd,
+					nint.Zero,
+					placement.TargetX,
+					placement.TargetY,
+					retryResize ? placement.TargetWidthPx : 0,
+					retryResize ? placement.TargetHeightPx : 0,
+					(retryResize ? 0u : SwpNoSize) | SwpNoZOrder | SwpNoActivate);
+			}
 		}
 	}
 
@@ -393,6 +458,22 @@ internal sealed partial class TrayPopupController(
 
 	[LibraryImport("user32.dll", EntryPoint = "SetWindowLongW", SetLastError = true)]
 	private static partial int SetWindowLongW(nint hWnd, int nIndex, int dwNewLong);
+
+	[StructLayout(LayoutKind.Sequential)]
+	private struct RECT
+	{
+		public int Left;
+		public int Top;
+		public int Right;
+		public int Bottom;
+	}
+
+	[LibraryImport("user32.dll", SetLastError = false)]
+	private static partial uint GetDpiForWindow(nint hwnd);
+
+	[LibraryImport("user32.dll", SetLastError = true)]
+	[return: MarshalAs(UnmanagedType.Bool)]
+	private static partial bool GetWindowRect(nint hWnd, out RECT lpRect);
 
 	[LibraryImport("user32.dll", SetLastError = true)]
 	[return: MarshalAs(UnmanagedType.Bool)]

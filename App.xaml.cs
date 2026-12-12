@@ -3,6 +3,7 @@
 using System.ComponentModel;
 using System.Configuration;
 using System.Data;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Threading;
 using H.NotifyIcon;
@@ -24,6 +25,7 @@ namespace ProperHush
 		private const string InactiveIconUri = "pack://application:,,,/Assets/ProperHushOff.ico";
 		public const string SingleInstanceMutexName = @"Local\ProperHush_SingleInstance";
 		private const string ShowWindowEventName = @"Local\ProperHush_ShowWindow";
+		private const uint AsfwAny = uint.MaxValue;
 		private static readonly TimeSpan[] TraySyncRetryDelays =
 		[
 			TimeSpan.FromSeconds(1),
@@ -228,6 +230,7 @@ namespace ProperHush
 		{
 			try
 			{
+				AllowSetForegroundWindow(AsfwAny);
 				if (EventWaitHandle.TryOpenExisting(ShowWindowEventName, out EventWaitHandle? showEvent))
 				{
 					using (showEvent)
@@ -499,6 +502,10 @@ namespace ProperHush
 			services.AddSingleton<IWindowService, WindowService>();
 			services.AddSingleton<TrayViewModel>();
 		}
+
+		[LibraryImport("user32.dll", SetLastError = false)]
+		[return: MarshalAs(UnmanagedType.Bool)]
+		private static partial bool AllowSetForegroundWindow(uint dwProcessId);
 	}
 
 }
