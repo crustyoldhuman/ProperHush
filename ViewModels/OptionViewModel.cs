@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Reflection;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using CommunityToolkit.Mvvm.Messaging;
 using ProperHush.Models;
 using ProperHush.Services;
 
@@ -41,19 +42,29 @@ public partial class OptionViewModel : ObservableObject
 	[ObservableProperty]
 	public partial bool ApplyMissedSchedules { get; set; }
 
+	[ObservableProperty]
+	public partial bool IsUpdateAvailable { get; set; }
+
+	[ObservableProperty]
+	public partial string? UpdateReleaseUrl { get; set; }
+
 	public bool HasStartupStatusHint => !string.IsNullOrWhiteSpace(StartupStatusHint);
 
 	public string AppVersionText { get; } = ResolveVersionText();
 
 	public string TwitchUrl { get; } = "https://www.twitch.tv/crustyoldhuman";
 	public string YouTubeUrl { get; } = "https://youtube.com/@crustyoldhuman";
+	public string ProjectGitHubUrl { get; } = "https://github.com/crustyoldhuman/ProperHush";
 	public string MicrosoftStoreUrl { get; } = "https://apps.microsoft.com/search/publisher?name=crustyoldhuman";
 	public string GitHubUrl { get; } = "https://github.com/crustyoldhuman?tab=repositories&q=&type=&language=&sort=name";
 	public string CoffeeUrl { get; } = "https://www.paypal.com/ncp/payment/Q8QU63UWEDDVQ";
 
 	public event EventHandler? CloseRequested;
 
-	public OptionViewModel(ISettingsService settingsService, IStartupService startupService)
+	public OptionViewModel(
+		ISettingsService settingsService,
+		IStartupService startupService,
+		IUpdateService updateService)
 	{
 		_settingsService = settingsService;
 		_startupService = startupService;
@@ -62,7 +73,18 @@ public partial class OptionViewModel : ObservableObject
 		ShowWindowOnOpen = _settingsService.CurrentSettings.ShowWindowOnOpen;
 		Use24HourClock = _settingsService.CurrentSettings.Use24HourClock;
 		ApplyMissedSchedules = _settingsService.CurrentSettings.ApplyMissedSchedules;
+		IsUpdateAvailable = updateService.IsUpdateAvailable;
+		UpdateReleaseUrl = updateService.ReleaseUrl;
 		_isInitialized = true;
+
+		WeakReferenceMessenger.Default.Register<UpdateAvailabilityChangedMessage>(
+			this,
+			static (recipient, message) =>
+			{
+				OptionViewModel vm = (OptionViewModel)recipient;
+				vm.IsUpdateAvailable = message.IsUpdateAvailable;
+				vm.UpdateReleaseUrl = message.ReleaseUrl;
+			});
 
 		_ = RefreshStartupStateAsync();
 	}

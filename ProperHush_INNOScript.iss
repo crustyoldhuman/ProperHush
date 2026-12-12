@@ -63,7 +63,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Messages]
-SetupWindowTitle={#MyAppName} {#MyAppVersion} Setup Guru 🧘
+SetupWindowTitle={#MyAppName} {#MyAppVersion} Setup Guru
 WelcomeLabel1={#MyAppName} {#MyAppVersion}%nHush your sound, properly.
 WelcomeLabel2=This installer bestows your computer with ProperHush, a program made to easily automate night time sound modes on your PC's audio devices.%n%n**IMPORTANT!** The installer also walks you through the required installation for Equalizer-APO, the free and open-source audio engine that ProperHush depends on to access system level audio options without needing expensive licenses or scary permissions.%nWhen prompted by this installer, complete the launched E-APO installation and set your output devices in E-APO's Device Selector window, before resuming the setup here.%n%nClosing other running programs before using this installer is recommended. 
 ClickNext=Click "Next" to continue with the installation process. ↓↓↓
@@ -116,7 +116,7 @@ WizardUninstalling=Removing ProperHush...
 UninstallStatusLabel=I'll never forget the fun we had. Hushing your audio device. 
 StatusUninstalling=Removing myself...what happens to me after this, I wonder?
 
-SetupAlreadyRunning=The ProperHush Setup Guru 🧘 is already running.
+SetupAlreadyRunning=The ProperHush Setup Guru is already running.
 
 [CustomMessages]
 CreateDesktopIcon= I want the shortcut
@@ -665,6 +665,17 @@ begin
   end;
 end;
 
+function GetAppsSettingsPath(): String;
+var
+  Version: TWindowsVersion;
+begin
+  GetWindowsVersionEx(Version);
+  if (Version.Major > 10) or ((Version.Major = 10) and (Version.Build >= 22000)) then
+    Result := 'Windows Settings > Apps > Installed apps'
+  else
+    Result := 'Windows Settings > Apps > Apps & features';
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   EapoUninstaller: String;
@@ -714,7 +725,7 @@ begin
           begin
             SuppressibleMsgBox(
               'Failed to launch the Equalizer APO uninstaller automatically (' + SysErrorMessage(ResultCode) + ').' + #13#10 +
-              'Please uninstall Equalizer APO manually from Windows Settings > Apps > Installed apps.',
+              'Please uninstall Equalizer APO manually from ' + GetAppsSettingsPath() + '.',
               mbInformation,
               MB_OK,
               IDOK);
@@ -725,10 +736,11 @@ begin
       begin
         SuppressibleMsgBox(
           'Equalizer APO is still installed on this system and could not be uninstalled automatically.' + #13#10 +
-          'If you no longer need it, remove it manually via Windows Settings > Apps > Installed apps.',
+          'If you no longer need it, remove it manually via ' + GetAppsSettingsPath() + '.',
           mbInformation,
           MB_OK,
           IDOK);
+      end;
       end;
     end;
   end;

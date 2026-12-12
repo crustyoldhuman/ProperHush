@@ -25,6 +25,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 	private readonly IScheduleService _scheduleService;
 	private readonly IAudioVisualizerService _audioVisualizerService;
 	private readonly IWindowService _windowService;
+	private readonly IUpdateService _updateService;
 	private readonly bool _isInitialized;
 	private CancellationTokenSource? _scheduleToastCts;
 	private CancellationTokenSource? _duplicateHighlightCts;
@@ -73,6 +74,19 @@ public partial class MainViewModel : ObservableObject, IDisposable
 	public partial string? BrowseErrorText { get; set; }
 
 	public bool HasBrowseError => !string.IsNullOrWhiteSpace(BrowseErrorText);
+
+	[ObservableProperty]
+	[NotifyPropertyChangedFor(nameof(IsUpdateBannerVisible))]
+	public partial bool IsUpdateAvailable { get; set; }
+
+	[ObservableProperty]
+	[NotifyPropertyChangedFor(nameof(IsUpdateBannerVisible))]
+	public partial bool IsUpdateBannerDismissed { get; set; }
+
+	[ObservableProperty]
+	public partial string? UpdateReleaseUrl { get; set; }
+
+	public bool IsUpdateBannerVisible => IsUpdateAvailable && !IsUpdateBannerDismissed;
 
 	[ObservableProperty]
 	public partial int SelectedTabIndex { get; set; }
@@ -165,18 +179,24 @@ public partial class MainViewModel : ObservableObject, IDisposable
 		ISettingsService settingsService,
 		IScheduleService scheduleService,
 		IAudioVisualizerService audioVisualizerService,
-		IWindowService windowService)
+		IWindowService windowService,
+		IUpdateService updateService)
 	{
 		_eapoConfigService = eapoConfigService;
 		_settingsService = settingsService;
 		_scheduleService = scheduleService;
 		_audioVisualizerService = audioVisualizerService;
 		_windowService = windowService;
+		_updateService = updateService;
 		_eapoConfigService.StateChanged += OnEapoStateChanged;
 		_eapoConfigService.DevicesChanged += OnEapoDevicesChanged;
 		_settingsService.SettingsChanged += OnSettingsChanged;
 		_scheduleService.EventsChanged += OnScheduleEventsChanged;
 		_audioVisualizerService.LevelsUpdated += OnVisualizerLevelsUpdated;
+		_updateService.UpdateAvailabilityChanged += OnUpdateAvailabilityChanged;
+
+		IsUpdateAvailable = _updateService.IsUpdateAvailable;
+		UpdateReleaseUrl = _updateService.ReleaseUrl;
 
 		SoundModeState initial = _eapoConfigService.CurrentState;
 		SelectedDevice = _eapoConfigService.SelectedDevice;
@@ -219,6 +239,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 		_settingsService.SettingsChanged -= OnSettingsChanged;
 		_scheduleService.EventsChanged -= OnScheduleEventsChanged;
 		_audioVisualizerService.LevelsUpdated -= OnVisualizerLevelsUpdated;
+		_updateService.UpdateAvailabilityChanged -= OnUpdateAvailabilityChanged;
 		_audioVisualizerService.Stop();
 		GC.SuppressFinalize(this);
 	}
@@ -383,7 +404,25 @@ public partial class MainViewModel : ObservableObject, IDisposable
 	[RelayCommand]
 	private static void OpenEapoWebsite()
 	{
-		if (!Uri.TryCreate(EapoWebsiteUrl, UriKind.Absolute, out Uri? uri) ||
+		OpenExternalUrl(EapoWebsiteUrl);
+	}
+
+	[RelayCommand]
+	private void OpenUpdateRelease()
+	{
+		OpenExternalUrl(UpdateReleaseUrl);
+	}
+
+	[RelayCommand]
+	private void DismissUpdateBanner()
+	{
+		IsUpdateBannerDismissed = true;
+	}
+
+	private static void OpenExternalUrl(string? url)
+	{
+		if (string.IsNullOrWhiteSpace(url) ||
+			!Uri.TryCreate(url, UriKind.Absolute, out Uri? uri) ||
 			(uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
 		{
 			return;
@@ -928,6 +967,12 @@ public partial class MainViewModel : ObservableObject, IDisposable
 	private void OnVisualizerLevelsUpdated(float[] levels)
 	{
 		SpectrumLevels = levels;
+	}
+
+	private void OnUpdateAvailabilityChanged(object? sender, EventArgs e)
+	{
+		IsUpdateAvailable = _updateService.IsUpdateAvailable;
+		UpdateReleaseUrl = _updateService.ReleaseUrl;
 	}
 
 	private void OnEapoDevicesChanged(object? sender, EventArgs e)

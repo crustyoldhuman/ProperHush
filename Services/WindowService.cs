@@ -443,10 +443,22 @@ public sealed partial class WindowService(
 
 		if (!hasAnchor)
 		{
-			targetX = work.Right - winWidthPx + adjustedMarginX;
-			targetY = work.Bottom - winHeightPx + adjustedMarginY;
-			TaskbarEdge detectedEdge = ResolveTaskbarEdge(work, bounds, new POINT { X = work.Right, Y = work.Bottom });
-			edge = detectedEdge == TaskbarEdge.Right ? TaskbarEdge.Right : TaskbarEdge.Bottom;
+			edge = ResolveTaskbarEdge(work, bounds, new POINT { X = work.Right, Y = work.Bottom });
+			switch (edge)
+			{
+				case TaskbarEdge.Top:
+					targetX = work.Right - winWidthPx + adjustedMarginX;
+					targetY = work.Top - adjustedMarginY;
+					break;
+				case TaskbarEdge.Left:
+					targetX = work.Left - adjustedMarginX;
+					targetY = work.Bottom - winHeightPx + adjustedMarginY;
+					break;
+				default:
+					targetX = work.Right - winWidthPx + adjustedMarginX;
+					targetY = work.Bottom - winHeightPx + adjustedMarginY;
+					break;
+			}
 		}
 		else
 		{
@@ -507,10 +519,25 @@ public sealed partial class WindowService(
 		APPBARDATA appBarData = new() { cbSize = (uint)Marshal.SizeOf<APPBARDATA>() };
 		if (SHAppBarMessage(AbmGetTaskbarPos, ref appBarData) != 0)
 		{
-			int barCenterX = (appBarData.rc.Left + appBarData.rc.Right) / 2;
-			int barCenterY = (appBarData.rc.Top + appBarData.rc.Bottom) / 2;
-			bool onSameMonitor = barCenterX >= bounds.Left && barCenterX <= bounds.Right &&
-								 barCenterY >= bounds.Top && barCenterY <= bounds.Bottom;
+			RECT barRect = appBarData.rc;
+			int barCenterX = (barRect.Left + barRect.Right) / 2;
+			int barCenterY = (barRect.Top + barRect.Bottom) / 2;
+			bool onSameMonitor = appBarData.uEdge switch
+			{
+				AbeLeft => barCenterY >= bounds.Top && barCenterY <= bounds.Bottom &&
+						   barRect.Left <= bounds.Left + 2 && barRect.Right >= bounds.Left - 2 &&
+						   barRect.Right < bounds.Right,
+				AbeRight => barCenterY >= bounds.Top && barCenterY <= bounds.Bottom &&
+							barRect.Right >= bounds.Right - 2 && barRect.Left <= bounds.Right + 2 &&
+							barRect.Left > bounds.Left,
+				AbeTop => barCenterX >= bounds.Left && barCenterX <= bounds.Right &&
+						  barRect.Top <= bounds.Top + 2 && barRect.Bottom >= bounds.Top - 2 &&
+						  barRect.Bottom < bounds.Bottom,
+				AbeBottom => barCenterX >= bounds.Left && barCenterX <= bounds.Right &&
+							 barRect.Bottom >= bounds.Bottom - 2 && barRect.Top <= bounds.Bottom + 2 &&
+							 barRect.Top > bounds.Top,
+				_ => false
+			};
 			if (onSameMonitor)
 			{
 				return appBarData.uEdge switch

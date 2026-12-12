@@ -23,6 +23,7 @@ public sealed partial class WindowsVisualSettingsService : IWindowsVisualSetting
 	public const string DevicePopupSurfaceBrushResourceKey = "DevicePopupSurfaceBrush";
 	public const string DevicePopupBorderBrushResourceKey = "DevicePopupBorderBrush";
 	public const string ErrorBannerBackgroundBrushResourceKey = "ErrorBannerBackgroundBrush";
+	public const string UpdateBannerBackgroundBrushResourceKey = "UpdateBannerBackgroundBrush";
 	public const string ScheduleToastBackgroundBrushResourceKey = "ScheduleToastBackgroundBrush";
 	public const string TrayMenuSurfaceBrushResourceKey = "TrayMenuSurfaceBrush";
 	public const string OptionWindowSurfaceBrushResourceKey = "OptionWindowSurfaceBrush";
@@ -55,6 +56,8 @@ public sealed partial class WindowsVisualSettingsService : IWindowsVisualSetting
 	private static readonly SolidColorBrush OpaqueDevicePopupBorderBrush = CreateFrozenBrush(0xFF, 0x10, 0x10, 0x14);
 	private static readonly SolidColorBrush TransparentErrorBannerBackgroundBrush = CreateFrozenBrush(0xCC, 0x3B, 0x18, 0x1A);
 	private static readonly SolidColorBrush OpaqueErrorBannerBackgroundBrush = CreateFrozenBrush(0xFF, 0x3B, 0x18, 0x1A);
+	private static readonly SolidColorBrush TransparentUpdateBannerBackgroundBrush = CreateFrozenBrush(0xD9, 0x16, 0x16, 0x1B);
+	private static readonly SolidColorBrush OpaqueUpdateBannerBackgroundBrush = CreateFrozenBrush(0xFF, 0x16, 0x16, 0x1B);
 	private static readonly SolidColorBrush TransparentScheduleToastBackgroundBrush = CreateFrozenBrush(0xF2, 0x3B, 0x18, 0x1A);
 	private static readonly SolidColorBrush OpaqueScheduleToastBackgroundBrush = CreateFrozenBrush(0xFF, 0x3B, 0x18, 0x1A);
 	private static readonly SolidColorBrush TransparentTrayMenuSurfaceBrush = CreateFrozenBrush(0xDC, 0x20, 0x20, 0x20);
@@ -272,6 +275,7 @@ public sealed partial class WindowsVisualSettingsService : IWindowsVisualSetting
 			resources[DevicePopupSurfaceBrushResourceKey] = transparent ? TransparentDevicePopupSurfaceBrush : OpaqueDevicePopupSurfaceBrush;
 			resources[DevicePopupBorderBrushResourceKey] = transparent ? TransparentDevicePopupBorderBrush : OpaqueDevicePopupBorderBrush;
 			resources[ErrorBannerBackgroundBrushResourceKey] = transparent ? TransparentErrorBannerBackgroundBrush : OpaqueErrorBannerBackgroundBrush;
+			resources[UpdateBannerBackgroundBrushResourceKey] = transparent ? TransparentUpdateBannerBackgroundBrush : OpaqueUpdateBannerBackgroundBrush;
 			resources[ScheduleToastBackgroundBrushResourceKey] = transparent ? TransparentScheduleToastBackgroundBrush : OpaqueScheduleToastBackgroundBrush;
 			resources[TrayMenuSurfaceBrushResourceKey] = transparent ? TransparentTrayMenuSurfaceBrush : OpaqueTrayMenuSurfaceBrush;
 			resources[OptionWindowSurfaceBrushResourceKey] = transparent ? TransparentOptionWindowSurfaceBrush : OpaqueOptionWindowSurfaceBrush;

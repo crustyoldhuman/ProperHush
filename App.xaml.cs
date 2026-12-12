@@ -30,6 +30,7 @@ namespace ProperHush
 		private RegisteredWaitHandle? _showWindowWaitHandle;
 		private ServiceProvider? _serviceProvider;
 		private IEapoConfigService? _eapoConfigService;
+		private IUpdateService? _updateService;
 		private IWindowService? _windowService;
 		private TaskbarIcon? _trayIcon;
 		private TrayViewModel? _trayViewModel;
@@ -98,6 +99,7 @@ namespace ProperHush
 
 			_trayIcon = (TaskbarIcon)FindResource("TrayIcon");
 			_trayIcon.DataContext = _trayViewModel;
+			_trayIcon.TrayBalloonTipClicked += OnTrayBalloonTipClicked;
 
 			UpdateTrayIcon(_trayViewModel.IsAnyModeActive);
 			_trayIcon.ForceCreate(enablesEfficiencyMode: false);
@@ -113,6 +115,10 @@ namespace ProperHush
 			{
 				_windowService.ShowMainWindow();
 			}
+
+			_updateService = _serviceProvider.GetRequiredService<IUpdateService>();
+			_updateService.UpdateNotificationRequested += OnUpdateNotificationRequested;
+			_updateService.Start();
 		}
 
 		protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
@@ -126,6 +132,8 @@ namespace ProperHush
 			_eapoConfigService?.DisableForShutdown();
 			DispatcherUnhandledException -= OnDispatcherUnhandledException;
 			_trayViewModel?.PropertyChanged -= OnTrayViewModelPropertyChanged;
+			_updateService?.UpdateNotificationRequested -= OnUpdateNotificationRequested;
+			_trayIcon?.TrayBalloonTipClicked -= OnTrayBalloonTipClicked;
 
 			_showWindowWaitHandle?.Unregister(null);
 			_showWindowWaitHandle = null;
@@ -218,6 +226,16 @@ namespace ProperHush
 			}
 		}
 
+		private void OnUpdateNotificationRequested(object? sender, string latestVersionTag)
+		{
+			_trayIcon?.ShowNotification("Update Available!", "Click to open ProperHush.");
+		}
+
+		private void OnTrayBalloonTipClicked(object sender, RoutedEventArgs e)
+		{
+			_windowService?.ShowMainWindow();
+		}
+
 		private void UpdateTrayIcon(bool isAnyModeActive)
 		{
 			if (_trayIcon is null)
@@ -243,6 +261,7 @@ namespace ProperHush
 			services.AddSingleton<IWindowsVisualSettingsService, WindowsVisualSettingsService>();
 			services.AddSingleton<ISettingsService, SettingsService>();
 			services.AddSingleton<IStartupService, StartupService>();
+			services.AddSingleton<IUpdateService, UpdateService>();
 			services.AddSingleton<IEapoConfigService, EapoConfigService>();
 			services.AddSingleton<IScheduleService, ScheduleService>();
 			services.AddSingleton<IAudioVisualizerService, AudioVisualizerService>();

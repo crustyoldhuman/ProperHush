@@ -18,6 +18,7 @@
 			<SolidColorBrush x:Key="DevicePopupSurfaceBrush" Color="#F228282E" />
 			<SolidColorBrush x:Key="DevicePopupBorderBrush" Color="#CC101014" />
 			<SolidColorBrush x:Key="ErrorBannerBackgroundBrush" Color="#CC3B181A" />
+			<SolidColorBrush x:Key="UpdateBannerBackgroundBrush" Color="#D916161B" />
 			<SolidColorBrush x:Key="ScheduleToastBackgroundBrush" Color="#F23B181A" />
 			<SolidColorBrush x:Key="TrayMenuSurfaceBrush" Color="#DC202020" />
 			<SolidColorBrush x:Key="OptionWindowSurfaceBrush" Color="#F2202020" />
