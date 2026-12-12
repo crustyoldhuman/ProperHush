@@ -36,6 +36,8 @@ namespace ProperHush
 		private const int WmClose = 0x0010;
 		private const int WmQueryEndSession = 0x0011;
 		private const int WmEndSession = 0x0016;
+		private const string TaskbarCreatedMessageName = "TaskbarCreated";
+		private const string TaskbarWindowClassName = "Shell_TrayWnd";
 		private const uint InvalidFileAttributes = uint.MaxValue;
 		private const int ErrorFileNotFound = 2;
 		private const int ErrorPathNotFound = 3;
@@ -53,6 +55,7 @@ namespace ProperHush
 		private EventWaitHandle? _showWindowEvent;
 		private RegisteredWaitHandle? _showWindowWaitHandle;
 		private HwndSource? _lifecycleWindowSource;
+		private uint _taskbarCreatedMessage;
 		private DispatcherTimer? _packagedUninstallWatchTimer;
 		private string? _packagedProcessPath;
 #if WINDOWS10_0_19041_0_OR_GREATER
@@ -145,16 +148,6 @@ namespace ProperHush
 			SystemEvents.SessionSwitch += OnSessionSwitch;
 
 			SyncTrayVisuals(syncIcon: true, syncToolTip: true, resetBackoff: true);
-			try
-			{
-				_trayIcon.ForceCreate(enablesEfficiencyMode: false);
-			}
-			catch (Exception)
-			{
-				_trayIconNeedsSync = true;
-				_trayToolTipNeedsSync = true;
-				ScheduleTraySyncRetry();
-			}
 
 			IStartupService startupService = _serviceProvider.GetRequiredService<IStartupService>();
 			if (startupService.IsPackaged)
@@ -281,6 +274,8 @@ namespace ProperHush
 		{
 			try
 			{
+				_taskbarCreatedMessage = RegisterWindowMessageW(TaskbarCreatedMessageName);
+
 				HwndSourceParameters parameters = new(LifecycleWindowName)
 				{
 					Width = 0,
@@ -301,6 +296,12 @@ namespace ProperHush
 
 		private nint LifecycleWndProc(nint hwnd, int msg, nint wParam, nint lParam, ref bool handled)
 		{
+			if (_taskbarCreatedMessage != 0 && unchecked((uint)msg) == _taskbarCreatedMessage)
+			{
+				QueueFullTraySync();
+				return nint.Zero;
+			}
+
 			switch (msg)
 			{
 				case WmQueryEndSession:
@@ -516,6 +517,12 @@ namespace ProperHush
 				_traySyncRetryAttempt = 0;
 			}
 
+			if (!IsTaskbarShellAvailable())
+			{
+				ScheduleTraySyncRetry();
+				return;
+			}
+
 			bool anyFailed = false;
 
 			if (_trayIconNeedsSync)
@@ -538,6 +545,21 @@ namespace ProperHush
 				}
 				else
 				{
+					_trayIconNeedsSync = true;
+					anyFailed = true;
+				}
+			}
+
+			if (!_trayIcon.IsCreated)
+			{
+				try
+				{
+					_trayIcon.ForceCreate(enablesEfficiencyMode: false);
+				}
+				catch (Exception)
+				{
+					_trayIconNeedsSync = true;
+					_trayToolTipNeedsSync = true;
 					anyFailed = true;
 				}
 			}
@@ -678,6 +700,27 @@ namespace ProperHush
 			});
 		}
 
+		private void QueueFullTraySync()
+		{
+			if (_isExiting)
+			{
+				return;
+			}
+
+			_ = Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+			{
+				if (_isExiting)
+				{
+					return;
+				}
+
+				SyncTrayVisuals(syncIcon: true, syncToolTip: true, resetBackoff: true);
+			});
+		}
+
+		private static bool IsTaskbarShellAvailable() =>
+			FindWindowW(TaskbarWindowClassName, null) != nint.Zero;
+
 		private static void ConfigureServices(IServiceCollection services)
 		{
 			services.AddSingleton<IWindowsVisualSettingsService, WindowsVisualSettingsService>();
@@ -702,6 +745,12 @@ namespace ProperHush
 		[LibraryImport("user32.dll", SetLastError = false)]
 		[return: MarshalAs(UnmanagedType.Bool)]
 		private static partial bool AllowSetForegroundWindow(uint dwProcessId);
+
+		[LibraryImport("user32.dll", EntryPoint = "FindWindowW", StringMarshalling = StringMarshalling.Utf16, SetLastError = false)]
+		private static partial nint FindWindowW(string lpClassName, string? lpWindowName);
+
+		[LibraryImport("user32.dll", EntryPoint = "RegisterWindowMessageW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
+		private static partial uint RegisterWindowMessageW(string lpString);
 
 		[LibraryImport("kernel32.dll", EntryPoint = "GetFileAttributesW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
 		private static partial uint GetFileAttributesW(string lpFileName);
