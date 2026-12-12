@@ -18,7 +18,7 @@ Instead of running a bloated audio suite or hijacking your system mixer, ProperH
 * Are you running 64-bit Windows 10 (2004+) or Windows 11? **YES!**
 * Do you watch movies, shows, or streams late at night and constantly ride the volume remote whenever an action scene kicks in? **YES!**
 * Do you struggle to hear quiet dialogue over loud soundtracks and effects? **YES!**
-* Do you want a full 31-band parametric mastering suite with compressor graphs and rack plugins? **NO!** (Equalizer APO's own Configuration Editor has you covered there.)
+* Do you want a full-band parametric mastering suite with compressor graphs and rack plugins? **NO!** (Equalizer APO's own Configuration Editor has you covered there.)
 * Do you want something that automatically flips Night Mode on at bedtime and shuts it back off in the morning—even if your PC was asleep or turned off? **YES!**
 * Are you using stereo speakers, headphones, or a full 5.1 / 7.1 surround setup? **YES!**
 * Are you sending raw bitstreamed Dolby/DTS audio directly to a receiver (bypassing Windows PCM mixing)? **NO!** (Equalizer APO only processes standard Windows PCM audio streams.)
