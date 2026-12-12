@@ -741,7 +741,6 @@ begin
           MB_OK,
           IDOK);
       end;
-      end;
     end;
   end;
 end;

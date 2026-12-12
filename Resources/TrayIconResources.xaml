@@ -3,7 +3,6 @@
                     xmlns:tb="clr-namespace:H.NotifyIcon;assembly=H.NotifyIcon.Wpf">
 
 	<tb:TaskbarIcon x:Key="TrayIcon"
-                    ToolTipText="{Binding ToolTipText}"
                     NoLeftClickDelay="True"
                     LeftClickCommand="{Binding ToggleMainWindowCommand}"
                     RightClickCommand="{Binding ToggleTrayMenuCommand}"

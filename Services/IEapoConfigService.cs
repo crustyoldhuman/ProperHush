@@ -14,6 +14,7 @@ public interface IEapoConfigService
 	int VoiceBoostStrength { get; }
 	event EventHandler<SoundModeState>? StateChanged;
 	event EventHandler? DevicesChanged;
+	void VerifyInstallation();
 	void RefreshDevices();
 	bool OpenDeviceConfigurator();
 	bool TrySetInstallDirectory(string folderPath, out string? errorMessage);

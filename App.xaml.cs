@@ -8,6 +8,7 @@ using System.Windows.Threading;
 using H.NotifyIcon;
 using DrawingIcon = System.Drawing.Icon;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Win32;
 using ProperHush.Services;
 using ProperHush.ViewModels;
 using ProperHush.Views;
@@ -23,6 +24,13 @@ namespace ProperHush
 		private const string InactiveIconUri = "pack://application:,,,/Assets/ProperHushOff.ico";
 		public const string SingleInstanceMutexName = @"Local\ProperHush_SingleInstance";
 		private const string ShowWindowEventName = @"Local\ProperHush_ShowWindow";
+		private static readonly TimeSpan[] TraySyncRetryDelays =
+		[
+			TimeSpan.FromSeconds(1),
+			TimeSpan.FromSeconds(3),
+			TimeSpan.FromSeconds(10),
+			TimeSpan.FromSeconds(30)
+		];
 
 		private Mutex? _singleInstanceMutex;
 		private bool _ownsSingleInstanceMutex;
@@ -37,6 +45,11 @@ namespace ProperHush
 		private DrawingIcon? _activeTrayIconTemplate;
 		private DrawingIcon? _inactiveTrayIconTemplate;
 		private DrawingIcon? _currentTrayIcon;
+		private DispatcherTimer? _traySyncRetryTimer;
+		private int _traySyncRetryAttempt;
+		private bool _trayIconNeedsSync;
+		private bool _trayToolTipNeedsSync;
+		private bool _isExiting;
 
 		protected override void OnStartup(StartupEventArgs e)
 		{
@@ -101,8 +114,22 @@ namespace ProperHush
 			_trayIcon.DataContext = _trayViewModel;
 			_trayIcon.TrayBalloonTipClicked += OnTrayBalloonTipClicked;
 
-			UpdateTrayIcon(_trayViewModel.IsAnyModeActive);
-			_trayIcon.ForceCreate(enablesEfficiencyMode: false);
+			_traySyncRetryTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher);
+			_traySyncRetryTimer.Tick += OnTraySyncRetryTimerTick;
+			SystemEvents.PowerModeChanged += OnPowerModeChanged;
+			SystemEvents.SessionSwitch += OnSessionSwitch;
+
+			SyncTrayVisuals(syncIcon: true, syncToolTip: true, resetBackoff: true);
+			try
+			{
+				_trayIcon.ForceCreate(enablesEfficiencyMode: false);
+			}
+			catch (Exception)
+			{
+				_trayIconNeedsSync = true;
+				_trayToolTipNeedsSync = true;
+				ScheduleTraySyncRetry();
+			}
 
 			IStartupService startupService = _serviceProvider.GetRequiredService<IStartupService>();
 			_ = startupService.SyncWithSettingsAsync();
@@ -129,8 +156,19 @@ namespace ProperHush
 
 		protected override void OnExit(ExitEventArgs e)
 		{
+			_isExiting = true;
 			_eapoConfigService?.DisableForShutdown();
 			DispatcherUnhandledException -= OnDispatcherUnhandledException;
+
+			if (_traySyncRetryTimer is not null)
+			{
+				SystemEvents.PowerModeChanged -= OnPowerModeChanged;
+				SystemEvents.SessionSwitch -= OnSessionSwitch;
+				_traySyncRetryTimer.Stop();
+				_traySyncRetryTimer.Tick -= OnTraySyncRetryTimerTick;
+				_traySyncRetryTimer = null;
+			}
+
 			_trayViewModel?.PropertyChanged -= OnTrayViewModelPropertyChanged;
 			_updateService?.UpdateNotificationRequested -= OnUpdateNotificationRequested;
 			_trayIcon?.TrayBalloonTipClicked -= OnTrayBalloonTipClicked;
@@ -220,15 +258,36 @@ namespace ProperHush
 
 		private void OnTrayViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
 		{
-			if (e.PropertyName == nameof(TrayViewModel.IsAnyModeActive) && _trayViewModel is not null)
+			bool syncIcon = e.PropertyName == nameof(TrayViewModel.IsAnyModeActive);
+			bool syncToolTip = e.PropertyName == nameof(TrayViewModel.ToolTipText);
+			if (!syncIcon && !syncToolTip)
 			{
-				UpdateTrayIcon(_trayViewModel.IsAnyModeActive);
+				return;
 			}
+
+			if (!Dispatcher.CheckAccess())
+			{
+				_ = Dispatcher.BeginInvoke(() => SyncTrayVisuals(syncIcon, syncToolTip, resetBackoff: true));
+				return;
+			}
+
+			SyncTrayVisuals(syncIcon, syncToolTip, resetBackoff: true);
 		}
 
 		private void OnUpdateNotificationRequested(object? sender, string latestVersionTag)
 		{
-			_trayIcon?.ShowNotification("Update Available!", "Click to open ProperHush.");
+			if (_isExiting || _trayIcon is null)
+			{
+				return;
+			}
+
+			try
+			{
+				_trayIcon.ShowNotification("Update Available!", "Click to open ProperHush.");
+			}
+			catch (Exception)
+			{
+			}
 		}
 
 		private void OnTrayBalloonTipClicked(object sender, RoutedEventArgs e)
@@ -236,24 +295,188 @@ namespace ProperHush
 			_windowService?.ShowMainWindow();
 		}
 
-		private void UpdateTrayIcon(bool isAnyModeActive)
+		private void SyncTrayVisuals(bool syncIcon, bool syncToolTip, bool resetBackoff)
+		{
+			if (_isExiting || _trayIcon is null || _trayViewModel is null)
+			{
+				return;
+			}
+
+			if (syncIcon)
+			{
+				_trayIconNeedsSync = true;
+			}
+
+			if (syncToolTip)
+			{
+				_trayToolTipNeedsSync = true;
+			}
+
+			if (resetBackoff)
+			{
+				_traySyncRetryAttempt = 0;
+			}
+
+			bool anyFailed = false;
+
+			if (_trayIconNeedsSync)
+			{
+				if (TryUpdateTrayIcon(_trayViewModel.IsAnyModeActive))
+				{
+					_trayIconNeedsSync = false;
+				}
+				else
+				{
+					anyFailed = true;
+				}
+			}
+
+			if (_trayToolTipNeedsSync)
+			{
+				if (TryUpdateTrayToolTip(_trayViewModel.ToolTipText))
+				{
+					_trayToolTipNeedsSync = false;
+				}
+				else
+				{
+					anyFailed = true;
+				}
+			}
+
+			if (anyFailed)
+			{
+				ScheduleTraySyncRetry();
+			}
+			else
+			{
+				ResetTraySyncRetry();
+			}
+		}
+
+		private bool TryUpdateTrayIcon(bool isAnyModeActive)
 		{
 			if (_trayIcon is null)
 			{
-				return;
+				return true;
 			}
 
 			DrawingIcon? template = isAnyModeActive ? _activeTrayIconTemplate : _inactiveTrayIconTemplate;
 			if (template is null)
 			{
-				return;
+				return true;
 			}
 
 			DrawingIcon nextIcon = (DrawingIcon)template.Clone();
-			DrawingIcon? previousIcon = _currentTrayIcon;
-			_currentTrayIcon = nextIcon;
-			_trayIcon.Icon = nextIcon;
-			previousIcon?.Dispose();
+			try
+			{
+				_trayIcon.Icon = nextIcon;
+				DrawingIcon? previousIcon = _currentTrayIcon;
+				_currentTrayIcon = nextIcon;
+				previousIcon?.Dispose();
+				return true;
+			}
+			catch (Exception)
+			{
+				if (ReferenceEquals(_trayIcon.Icon, nextIcon))
+				{
+					DrawingIcon? previousIcon = _currentTrayIcon;
+					_currentTrayIcon = nextIcon;
+					previousIcon?.Dispose();
+				}
+				else
+				{
+					nextIcon.Dispose();
+				}
+
+				return false;
+			}
+		}
+
+		private bool TryUpdateTrayToolTip(string? toolTipText)
+		{
+			if (_trayIcon is null)
+			{
+				return true;
+			}
+
+			string targetText = toolTipText ?? string.Empty;
+			try
+			{
+				if (string.Equals(_trayIcon.ToolTipText, targetText, StringComparison.Ordinal))
+				{
+					_trayIcon.ClearValue(TaskbarIcon.ToolTipTextProperty);
+				}
+
+				_trayIcon.ToolTipText = targetText;
+				return true;
+			}
+			catch (Exception)
+			{
+				return false;
+			}
+		}
+
+		private void ScheduleTraySyncRetry()
+		{
+			if (_isExiting || _traySyncRetryTimer is null || _traySyncRetryAttempt >= TraySyncRetryDelays.Length)
+			{
+				return;
+			}
+
+			_traySyncRetryTimer.Stop();
+			_traySyncRetryTimer.Interval = TraySyncRetryDelays[_traySyncRetryAttempt++];
+			_traySyncRetryTimer.Start();
+		}
+
+		private void ResetTraySyncRetry()
+		{
+			_traySyncRetryAttempt = 0;
+			_traySyncRetryTimer?.Stop();
+		}
+
+		private void OnTraySyncRetryTimerTick(object? sender, EventArgs e)
+		{
+			_traySyncRetryTimer?.Stop();
+			if (_isExiting || (!_trayIconNeedsSync && !_trayToolTipNeedsSync))
+			{
+				return;
+			}
+
+			SyncTrayVisuals(syncIcon: false, syncToolTip: false, resetBackoff: false);
+		}
+
+		private void OnPowerModeChanged(object? sender, PowerModeChangedEventArgs e)
+		{
+			if (e.Mode == PowerModes.Resume)
+			{
+				QueuePendingTraySync();
+			}
+		}
+
+		private void OnSessionSwitch(object? sender, SessionSwitchEventArgs e)
+		{
+			if (e.Reason == SessionSwitchReason.SessionUnlock)
+			{
+				QueuePendingTraySync();
+			}
+		}
+
+		private void QueuePendingTraySync()
+		{
+			if (_isExiting)
+			{
+				return;
+			}
+
+			_ = Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+			{
+				if (_isExiting || (!_trayIconNeedsSync && !_trayToolTipNeedsSync))
+				{
+					return;
+				}
+
+				SyncTrayVisuals(syncIcon: false, syncToolTip: false, resetBackoff: true);
+			});
 		}
 
 		private static void ConfigureServices(IServiceCollection services)

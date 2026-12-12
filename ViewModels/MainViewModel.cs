@@ -467,7 +467,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
 	private void SetWindowVisible(bool isVisible)
 	{
 		_isWindowVisible = isVisible;
-		if (!isVisible)
+		if (isVisible)
+		{
+			_eapoConfigService.VerifyInstallation();
+		}
+		else
 		{
 			ResetToControlsTab();
 		}

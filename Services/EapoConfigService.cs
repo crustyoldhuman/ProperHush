@@ -1,10 +1,12 @@
 ﻿// Copyright (C) 2026 Kevin Stanislawski
 // SPDX-License-Identifier: GPL-3.0-only
+using System.Buffers.Binary;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Numerics;
+using System.Reflection.PortableExecutable;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
 using System.Security.Cryptography;
@@ -29,7 +31,6 @@ public sealed partial class EapoConfigService : IEapoConfigService, IDisposable
 	private const string EapoConfigSubDirName = "config";
 	private const string EapoDeviceSelectorExeName = "DeviceSelector.exe";
 	private const string EapoConfiguratorExeName = "Configurator.exe";
-	private const string EapoEditorExeName = "Editor.exe";
 	private const string EapoCoreDllName = "EqualizerAPO.dll";
 	private const string EapoMissingStatusMessage = "Core Equalizer-APO installation not found!";
 	private const string DeviceStateValueName = "DeviceState";
@@ -219,6 +220,149 @@ public sealed partial class EapoConfigService : IEapoConfigService, IDisposable
 		StartEndpointFormatMonitoring();
 	}
 
+	public void VerifyInstallation()
+	{
+		bool wasAvailable;
+		string? currentInstallPath;
+		string? currentConfigDir;
+		string currentManagedPath;
+		SoundMode currentMode;
+
+		lock (_syncLock)
+		{
+			if (_isShuttingDown)
+			{
+				return;
+			}
+
+			wasAvailable = _isDirectoryAvailable;
+			currentInstallPath = _eapoInstallPath;
+			currentManagedPath = _managedConfigPath;
+			currentConfigDir = Path.GetDirectoryName(_managedConfigPath);
+			currentMode = CurrentState.ActiveMode;
+		}
+
+		if (wasAvailable && IsInstallationIntact(currentInstallPath, currentConfigDir))
+		{
+			bool needsRepair = !File.Exists(Path.Combine(currentConfigDir!, RootConfigFileName)) ||
+							   (currentMode != SoundMode.Off && !File.Exists(currentManagedPath));
+			if (!needsRepair)
+			{
+				return;
+			}
+
+			SoundModeState? repairedState = null;
+			lock (_syncLock)
+			{
+				if (!_isShuttingDown && _isDirectoryAvailable)
+				{
+					repairedState = ApplySoundModeLocked(CurrentState.ActiveMode);
+				}
+			}
+
+			if (repairedState is not null)
+			{
+				StateChanged?.Invoke(this, repairedState);
+			}
+
+			return;
+		}
+
+		(string? resolvedInstallDir, string? resolvedConfigDir) = TryResolveQuickInstalledEapoLocations(
+			_settingsService.CurrentSettings.EapoInstallPath);
+
+		if (resolvedConfigDir is null)
+		{
+			SoundModeState? missingState = null;
+			lock (_syncLock)
+			{
+				if (_isShuttingDown)
+				{
+					return;
+				}
+
+				_isDirectoryAvailable = false;
+				_eapoInstallPath = null;
+				if (!CurrentState.IsEapoMissing || CurrentState.ActiveMode != SoundMode.Off || !CurrentState.HasError)
+				{
+					missingState = new SoundModeState(
+						SoundMode.Off,
+						_managedConfigPath,
+						EapoMissingStatusMessage,
+						HasError: true,
+						SelectedDevice: _selectedDevice,
+						IsEapoMissing: true);
+					CurrentState = missingState;
+				}
+			}
+
+			if (missingState is not null)
+			{
+				StateChanged?.Invoke(this, missingState);
+			}
+
+			return;
+		}
+
+		(List<EapoDevice> devices, EapoDevice? defaultSelected) = LoadRegisteredEapoDevices();
+		SoundModeState? recoveredState = null;
+
+		lock (_syncLock)
+		{
+			if (_isShuttingDown)
+			{
+				return;
+			}
+
+			_eapoInstallPath = resolvedInstallDir;
+			_isDirectoryAvailable = true;
+			_managedConfigPath = Path.Combine(resolvedConfigDir, ManagedConfigFileName);
+			_pluginDllPath = GetPreferredPluginDllPath(resolvedConfigDir);
+			_availableDevices = devices;
+
+			EapoDevice? matchedSelected = null;
+			if (_selectedDevice is not null)
+			{
+				matchedSelected = devices.FirstOrDefault(d =>
+					string.Equals(d.DeviceGuid, _selectedDevice.DeviceGuid, StringComparison.OrdinalIgnoreCase));
+			}
+
+			string? savedDeviceGuid = _settingsService.CurrentSettings.SelectedDeviceGuid;
+			if (matchedSelected is null && !string.IsNullOrWhiteSpace(savedDeviceGuid))
+			{
+				string normalizedSavedGuid = NormalizeGuid(savedDeviceGuid);
+				matchedSelected = devices.FirstOrDefault(d =>
+					string.Equals(d.DeviceGuid, normalizedSavedGuid, StringComparison.OrdinalIgnoreCase));
+			}
+
+			_selectedDevice = matchedSelected ?? defaultSelected;
+
+			(string initStatus, bool initError, bool isEapoMissing) = InitializeManagedConfig(resolvedConfigDir);
+			if (initError)
+			{
+				recoveredState = new SoundModeState(
+					SoundMode.Off,
+					_managedConfigPath,
+					initStatus,
+					HasError: true,
+					SelectedDevice: _selectedDevice,
+					IsEapoMissing: isEapoMissing);
+				CurrentState = recoveredState;
+			}
+			else
+			{
+				SoundMode targetMode = _settingsService.CurrentSettings.SavedSoundMode;
+				recoveredState = ApplySoundModeLocked(targetMode);
+			}
+		}
+
+		DevicesChanged?.Invoke(this, EventArgs.Empty);
+		if (recoveredState is not null)
+		{
+			StateChanged?.Invoke(this, recoveredState);
+		}
+	}
+
 	public void RefreshDevices()
 	{
 		(List<EapoDevice> devices, EapoDevice? defaultSelected) = LoadRegisteredEapoDevices();
@@ -226,6 +370,12 @@ public sealed partial class EapoConfigService : IEapoConfigService, IDisposable
 
 		lock (_syncLock)
 		{
+			if (_isDirectoryAvailable && !IsInstallationIntact(_eapoInstallPath, Path.GetDirectoryName(_managedConfigPath)))
+			{
+				_isDirectoryAvailable = false;
+				_eapoInstallPath = null;
+			}
+
 			bool newlyDiscovered = false;
 			if (!_isDirectoryAvailable)
 			{
@@ -254,7 +404,21 @@ public sealed partial class EapoConfigService : IEapoConfigService, IDisposable
 			nextSelected ??= defaultSelected;
 			_selectedDevice = nextSelected;
 
-			if (!_isShuttingDown && newlyDiscovered)
+			if (!_isShuttingDown && !_isDirectoryAvailable)
+			{
+				if (!CurrentState.IsEapoMissing || CurrentState.ActiveMode != SoundMode.Off || !Equals(previousSelected, _selectedDevice))
+				{
+					updatedState = new SoundModeState(
+						SoundMode.Off,
+						_managedConfigPath,
+						EapoMissingStatusMessage,
+						HasError: true,
+						SelectedDevice: _selectedDevice,
+						IsEapoMissing: true);
+					CurrentState = updatedState;
+				}
+			}
+			else if (!_isShuttingDown && newlyDiscovered)
 			{
 				string resolvedConfigDir = Path.GetDirectoryName(_managedConfigPath)!;
 				(string initStatus, bool initError, bool isEapoMissing) = InitializeManagedConfig(resolvedConfigDir);
@@ -308,6 +472,7 @@ public sealed partial class EapoConfigService : IEapoConfigService, IDisposable
 		string? exePath = TryResolveEapoConfiguratorExePath(knownInstallDir);
 		if (exePath is null)
 		{
+			VerifyInstallation();
 			return false;
 		}
 
@@ -569,9 +734,10 @@ public sealed partial class EapoConfigService : IEapoConfigService, IDisposable
 	private SoundModeState ApplySoundModeLocked(SoundMode mode)
 	{
 		string? configDir = Path.GetDirectoryName(_managedConfigPath);
-		if (!_isDirectoryAvailable || string.IsNullOrWhiteSpace(configDir) || !Directory.Exists(configDir))
+		if (!_isDirectoryAvailable || !IsInstallationIntact(_eapoInstallPath, configDir))
 		{
 			_isDirectoryAvailable = false;
+			_eapoInstallPath = null;
 			SoundModeState unavailableState = new(
 				SoundMode.Off,
 				_managedConfigPath,
@@ -592,6 +758,13 @@ public sealed partial class EapoConfigService : IEapoConfigService, IDisposable
 
 		try
 		{
+			EnsureRootInclude(Path.Combine(configDir!, RootConfigFileName));
+
+			if (mode.HasFlag(SoundMode.VoiceBoost) && !File.Exists(_pluginDllPath))
+			{
+				_ = EnsurePluginDeployed(configDir!);
+			}
+
 			File.WriteAllText(
 				_managedConfigPath,
 				BuildConfigContent(mode, _selectedDevice, _nightModeStrength, _voiceBoostStrength, _pluginDllPath));
@@ -614,6 +787,7 @@ public sealed partial class EapoConfigService : IEapoConfigService, IDisposable
 		catch (Exception ex) when (ex is DirectoryNotFoundException or FileNotFoundException)
 		{
 			_isDirectoryAvailable = false;
+			_eapoInstallPath = null;
 			SoundModeState missingState = new(
 				SoundMode.Off,
 				_managedConfigPath,
@@ -863,13 +1037,25 @@ public sealed partial class EapoConfigService : IEapoConfigService, IDisposable
 		return (null, null);
 	}
 
-	private static IEnumerable<string> EnumerateCandidateEapoDirectories(string? persistedInstallPath)
+	private static (string? InstallDir, string? ConfigDir) TryResolveQuickInstalledEapoLocations(string? persistedInstallPath)
+	{
+		foreach (string candidate in EnumerateQuickCandidateEapoDirectories(persistedInstallPath))
+		{
+			if (TryNormalizeAndValidateInstallFolder(candidate, out string installDir, out string configDir))
+			{
+				return (installDir, configDir);
+			}
+		}
+
+		return (null, null);
+	}
+
+	private static IEnumerable<string> EnumerateQuickCandidateEapoDirectories(string? persistedInstallPath)
 	{
 		HashSet<string> yielded = new(StringComparer.OrdinalIgnoreCase);
 
 		static string NormalizeCandidate(string path) => path.Trim().Trim('"').TrimEnd('\\', '/');
 
-		// 1. Always check the default install location first.
 		string defaultDir = NormalizeCandidate(DefaultEapoInstallDir);
 		if (yielded.Add(defaultDir))
 		{
@@ -886,7 +1072,6 @@ public sealed partial class EapoConfigService : IEapoConfigService, IDisposable
 			}
 		}
 
-		// 2. Check user-selected install path persisted in settings.
 		if (!string.IsNullOrWhiteSpace(persistedInstallPath))
 		{
 			string customDir = NormalizeCandidate(persistedInstallPath);
@@ -896,13 +1081,28 @@ public sealed partial class EapoConfigService : IEapoConfigService, IDisposable
 			}
 		}
 
-		// 3. Check Equalizer APO registry keys (64-bit and 32-bit views).
 		foreach (string regDir in EnumerateRegistryEapoDirectories())
 		{
 			string normalized = NormalizeCandidate(regDir);
 			if (!string.IsNullOrWhiteSpace(normalized) && yielded.Add(normalized))
 			{
 				yield return normalized;
+			}
+		}
+	}
+
+	private static IEnumerable<string> EnumerateCandidateEapoDirectories(string? persistedInstallPath)
+	{
+		HashSet<string> yielded = new(StringComparer.OrdinalIgnoreCase);
+
+		static string NormalizeCandidate(string path) => path.Trim().Trim('"').TrimEnd('\\', '/');
+
+		// 1-3. Check default, persisted, and Equalizer APO registry locations first.
+		foreach (string quickDir in EnumerateQuickCandidateEapoDirectories(persistedInstallPath))
+		{
+			if (yielded.Add(quickDir))
+			{
+				yield return quickDir;
 			}
 		}
 
@@ -1151,18 +1351,16 @@ public sealed partial class EapoConfigService : IEapoConfigService, IDisposable
 		if (string.Equals(Path.GetFileName(fullPath), EapoConfigSubDirName, StringComparison.OrdinalIgnoreCase))
 		{
 			string? parentDir = Path.GetDirectoryName(fullPath);
-			if (!string.IsNullOrWhiteSpace(parentDir) &&
-				(HasEapoInstallMarkers(parentDir) || File.Exists(Path.Combine(fullPath, RootConfigFileName))))
+			if (IsInstallationIntact(parentDir, fullPath))
 			{
-				installDir = parentDir;
+				installDir = parentDir!;
 				configDir = fullPath;
 				return true;
 			}
 		}
 
 		string childConfigDir = Path.Combine(fullPath, EapoConfigSubDirName);
-		if (Directory.Exists(childConfigDir) &&
-			(HasEapoInstallMarkers(fullPath) || File.Exists(Path.Combine(childConfigDir, RootConfigFileName))))
+		if (IsInstallationIntact(fullPath, childConfigDir))
 		{
 			installDir = fullPath;
 			configDir = childConfigDir;
@@ -1172,12 +1370,152 @@ public sealed partial class EapoConfigService : IEapoConfigService, IDisposable
 		return false;
 	}
 
-	private static bool HasEapoInstallMarkers(string directory)
+	private static bool IsInstallationIntact(string? installDir, string? configDir)
 	{
-		return File.Exists(Path.Combine(directory, EapoDeviceSelectorExeName)) ||
-			   File.Exists(Path.Combine(directory, EapoConfiguratorExeName)) ||
-			   File.Exists(Path.Combine(directory, EapoEditorExeName)) ||
-			   File.Exists(Path.Combine(directory, EapoCoreDllName));
+		if (string.IsNullOrWhiteSpace(installDir) ||
+			string.IsNullOrWhiteSpace(configDir) ||
+			!Directory.Exists(installDir) ||
+			!Directory.Exists(configDir))
+		{
+			return false;
+		}
+
+		bool hasConfigurator =
+			File.Exists(Path.Combine(installDir, EapoDeviceSelectorExeName)) ||
+			File.Exists(Path.Combine(installDir, EapoConfiguratorExeName));
+
+		if (!hasConfigurator)
+		{
+			return false;
+		}
+
+		string coreDllPath = Path.Combine(installDir, EapoCoreDllName);
+		if (!File.Exists(coreDllPath))
+		{
+			return false;
+		}
+
+		return ArePeImportsSatisfied(coreDllPath, installDir);
+	}
+
+	private static unsafe bool ArePeImportsSatisfied(string dllPath, string installDir)
+	{
+		try
+		{
+			using FileStream stream = new(dllPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+			using PEReader peReader = new(stream);
+
+			PEHeader? peHeader = peReader.PEHeaders.PEHeader;
+			if (peHeader is null || !peReader.PEHeaders.IsDll)
+			{
+				return false;
+			}
+
+			if (Environment.Is64BitOperatingSystem && peHeader.Magic != PEMagic.PE32Plus)
+			{
+				return false;
+			}
+
+			DirectoryEntry importDir = peHeader.ImportTableDirectory;
+			if (importDir.RelativeVirtualAddress == 0 || importDir.Size < 20)
+			{
+				return true;
+			}
+
+			PEMemoryBlock importBlock = peReader.GetSectionData(importDir.RelativeVirtualAddress);
+			if (importBlock.Length < 20 || importBlock.Pointer == null)
+			{
+				return false;
+			}
+
+			ReadOnlySpan<byte> tableBytes = new(importBlock.Pointer, importBlock.Length);
+			int offset = 0;
+			int descriptorCount = 0;
+
+			while (offset + 20 <= tableBytes.Length && descriptorCount < 256)
+			{
+				uint originalFirstThunk = BinaryPrimitives.ReadUInt32LittleEndian(tableBytes.Slice(offset, 4));
+				uint timeDateStamp = BinaryPrimitives.ReadUInt32LittleEndian(tableBytes.Slice(offset + 4, 4));
+				uint forwarderChain = BinaryPrimitives.ReadUInt32LittleEndian(tableBytes.Slice(offset + 8, 4));
+				int nameRva = BinaryPrimitives.ReadInt32LittleEndian(tableBytes.Slice(offset + 12, 4));
+				uint firstThunk = BinaryPrimitives.ReadUInt32LittleEndian(tableBytes.Slice(offset + 16, 4));
+				offset += 20;
+				descriptorCount++;
+
+				if (originalFirstThunk == 0 && timeDateStamp == 0 && forwarderChain == 0 && nameRva == 0 && firstThunk == 0)
+				{
+					break;
+				}
+
+				if (nameRva <= 0)
+				{
+					return false;
+				}
+
+				string? importedDll = ReadNullTerminatedAscii(peReader, nameRva);
+				if (string.IsNullOrWhiteSpace(importedDll) || !IsImportedDllAvailable(importedDll, installDir))
+				{
+					return false;
+				}
+			}
+
+			return true;
+		}
+		catch (Exception ex) when (ex is BadImageFormatException or FileNotFoundException or DirectoryNotFoundException)
+		{
+			return false;
+		}
+		catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+		{
+			return File.Exists(dllPath);
+		}
+	}
+
+	private static unsafe string? ReadNullTerminatedAscii(PEReader peReader, int rva)
+	{
+		PEMemoryBlock block = peReader.GetSectionData(rva);
+		if (block.Length <= 0 || block.Pointer == null)
+		{
+			return null;
+		}
+
+		int maxLen = Math.Min(block.Length, 260);
+		ReadOnlySpan<byte> span = new(block.Pointer, maxLen);
+		int nullIndex = span.IndexOf((byte)0);
+		if (nullIndex <= 0)
+		{
+			return null;
+		}
+
+		return Encoding.ASCII.GetString(span[..nullIndex]);
+	}
+
+	private static bool IsImportedDllAvailable(string dllName, string installDir)
+	{
+		if (dllName.StartsWith("api-ms-", StringComparison.OrdinalIgnoreCase) ||
+			dllName.StartsWith("ext-ms-", StringComparison.OrdinalIgnoreCase))
+		{
+			return true;
+		}
+
+		string fileName = Path.GetFileName(dllName);
+		if (string.IsNullOrEmpty(fileName))
+		{
+			return false;
+		}
+
+		if (File.Exists(Path.Combine(installDir, fileName)))
+		{
+			return true;
+		}
+
+		string systemDir = Environment.SystemDirectory;
+		if (!string.IsNullOrEmpty(systemDir) && File.Exists(Path.Combine(systemDir, fileName)))
+		{
+			return true;
+		}
+
+		return SearchPathW(null, fileName, null, 0, nint.Zero, nint.Zero) > 0;
 	}
 
 	private static string? TryResolveEapoConfiguratorExePath(string? knownInstallDir)
@@ -1921,6 +2259,15 @@ public sealed partial class EapoConfigService : IEapoConfigService, IDisposable
 
 	[LibraryImport("ole32.dll")]
 	private static partial int PropVariantClear(ref PropVariant pvar);
+
+	[LibraryImport("kernel32.dll", EntryPoint = "SearchPathW", StringMarshalling = StringMarshalling.Utf16, SetLastError = false)]
+	private static partial uint SearchPathW(
+		string? lpPath,
+		string lpFileName,
+		string? lpExtension,
+		uint nBufferLength,
+		nint lpBuffer,
+		nint lpFilePart);
 
 	[StructLayout(LayoutKind.Sequential)]
 	internal struct PropVariant

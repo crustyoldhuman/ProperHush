@@ -228,6 +228,7 @@ function Play-CompletionSound {
     }
 }
 
+try {
 if (-not $PSBoundParameters.ContainsKey("Target") -or [string]::IsNullOrWhiteSpace($Target)) {
     $Target = Select-BuildTarget
 }
@@ -532,3 +533,12 @@ exit $exitCode
 }
 
 Play-CompletionSound
+Write-Host ""
+Read-Host -Prompt "Press Enter to exit"
+} catch {
+    Write-Host ""
+    Write-Host "BUILD FAILED:" -ForegroundColor Red
+    Write-Host ($_ | Out-String) -ForegroundColor Red
+    Read-Host "Press Enter to exit"
+    exit 1
+}
