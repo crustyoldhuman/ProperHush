@@ -60,7 +60,7 @@ Instead of running a bloated audio suite or hijacking your system mixer, ProperH
 * **Start on System Boot:** So it starts when your system starts.
 * **Quiet Startup Option:** Choose whether manually opening ProperHush pops up the main window or launches quietly into the tray.
 * **Zero Bloat, Zero Telemetry:** 100% free, open-source, offline, and private. All settings are stored locally in `%LocalAppData%\ProperHush\ProperHushSettings.json`.
-<p align="center"><img width="600" src="https://github.com/user-attachments/assets/838f1a84-74ba-479c-855b-4b76b271c5ed" /></p>
+<p align="center"><img width="600" src="https://github.com/user-attachments/assets/95798272-6157-4007-b207-5390c3c3a9a7" /></p>
 
 ## System Requirements
 
