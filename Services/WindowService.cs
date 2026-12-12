@@ -221,6 +221,11 @@ public sealed partial class WindowService(
 
 	public void ExitApplication()
 	{
+		if (_isExiting)
+		{
+			return;
+		}
+
 		_isExiting = true;
 		_transitionVersion++;
 		CancelPendingStartupShow();

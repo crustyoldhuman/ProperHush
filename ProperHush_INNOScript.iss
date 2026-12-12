@@ -141,6 +141,9 @@ Filename: "https://www.twitch.tv/crustyoldhuman"; Description: "Check out Crusty
 Filename: "https://www.youtube.com/@crustyoldhuman"; Description: "Check out Crustyoldhuman's YouTube"; Flags: shellexec runasoriginaluser postinstall unchecked
 
 [Code]
+const
+  ProperHushWmClose = $0010;
+
 var
   EapoPage: TWizardPage;
   EapoDescLabel: TLabel;
@@ -150,6 +153,7 @@ var
   SkipEapoCheckBox: TNewCheckBox;
   EapoAutoLaunched: Boolean;
   EapoRunning: Boolean;
+  ProperHushClosedForUninstall: Boolean;
 
 function HasEapoMarkers(const DirPath: String): Boolean;
 begin
@@ -637,18 +641,43 @@ begin
   Result := False;
 end;
 
+function IsProperHushRunning(): Boolean;
+begin
+  Result :=
+    CheckForMutexes('Local\ProperHush_SingleInstance') or
+    (FindWindowByWindowName('ProperHush_LifecycleWindow') <> 0);
+end;
+
 procedure CloseRunningProperHush();
 var
+  LifecycleWnd: HWND;
   ResultCode: Integer;
   Attempts: Integer;
 begin
-  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM {#MyAppExeName}', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-
-  Attempts := 0;
-  while CheckForMutexes('Local\ProperHush_SingleInstance') and (Attempts < 30) do
+  LifecycleWnd := FindWindowByWindowName('ProperHush_LifecycleWindow');
+  if LifecycleWnd <> 0 then
   begin
-    Sleep(100);
-    Attempts := Attempts + 1;
+    PostMessage(LifecycleWnd, ProperHushWmClose, 0, 0);
+
+    Attempts := 0;
+    while IsProperHushRunning() and (Attempts < 30) do
+    begin
+      Sleep(100);
+      Attempts := Attempts + 1;
+    end;
+  end;
+
+  if (LifecycleWnd = 0) or IsProperHushRunning() then
+  begin
+    if not Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM {#MyAppExeName}', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+      Exec(ExpandConstant('{cmd}'), '/C taskkill /F /IM {#MyAppExeName}', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+
+    Attempts := 0;
+    while IsProperHushRunning() and (Attempts < 30) do
+    begin
+      Sleep(100);
+      Attempts := Attempts + 1;
+    end;
   end;
 end;
 
@@ -685,6 +714,15 @@ begin
   if CurUninstallStep = usAppMutexCheck then
   begin
     CloseRunningProperHush();
+    ProperHushClosedForUninstall := True;
+  end
+  else if CurUninstallStep = usUninstall then
+  begin
+    if (not ProperHushClosedForUninstall) or IsProperHushRunning() then
+    begin
+      CloseRunningProperHush();
+      ProperHushClosedForUninstall := True;
+    end;
   end
   else if CurUninstallStep = usPostUninstall then
   begin

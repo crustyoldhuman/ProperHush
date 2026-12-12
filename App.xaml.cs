@@ -5,7 +5,11 @@ using System.Configuration;
 using System.Data;
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Interop;
 using System.Windows.Threading;
+#if WINDOWS10_0_19041_0_OR_GREATER
+using Windows.ApplicationModel;
+#endif
 using H.NotifyIcon;
 using DrawingIcon = System.Drawing.Icon;
 using Microsoft.Extensions.DependencyInjection;
@@ -25,7 +29,17 @@ namespace ProperHush
 		private const string InactiveIconUri = "pack://application:,,,/Assets/ProperHushOff.ico";
 		public const string SingleInstanceMutexName = @"Local\ProperHush_SingleInstance";
 		private const string ShowWindowEventName = @"Local\ProperHush_ShowWindow";
+		private const string LifecycleWindowName = "ProperHush_LifecycleWindow";
 		private const uint AsfwAny = uint.MaxValue;
+		private const uint WsPopup = 0x80000000;
+		private const uint WsExNoActivate = 0x08000000;
+		private const int WmClose = 0x0010;
+		private const int WmQueryEndSession = 0x0011;
+		private const int WmEndSession = 0x0016;
+		private const uint InvalidFileAttributes = uint.MaxValue;
+		private const int ErrorFileNotFound = 2;
+		private const int ErrorPathNotFound = 3;
+		private static readonly TimeSpan PackagedUninstallCheckInterval = TimeSpan.FromSeconds(2);
 		private static readonly TimeSpan[] TraySyncRetryDelays =
 		[
 			TimeSpan.FromSeconds(1),
@@ -38,6 +52,14 @@ namespace ProperHush
 		private bool _ownsSingleInstanceMutex;
 		private EventWaitHandle? _showWindowEvent;
 		private RegisteredWaitHandle? _showWindowWaitHandle;
+		private HwndSource? _lifecycleWindowSource;
+		private DispatcherTimer? _packagedUninstallWatchTimer;
+		private string? _packagedProcessPath;
+#if WINDOWS10_0_19041_0_OR_GREATER
+		private PackageCatalog? _packageCatalog;
+		private string? _currentPackageFullName;
+#endif
+		private int _exitRequested;
 		private ServiceProvider? _serviceProvider;
 		private IEapoConfigService? _eapoConfigService;
 		private IUpdateService? _updateService;
@@ -76,6 +98,7 @@ namespace ProperHush
 
 			_ownsSingleInstanceMutex = true;
 			RegisterShowWindowListener();
+			RegisterLifecycleWindow();
 
 			ServiceCollection services = new();
 			ConfigureServices(services);
@@ -134,6 +157,11 @@ namespace ProperHush
 			}
 
 			IStartupService startupService = _serviceProvider.GetRequiredService<IStartupService>();
+			if (startupService.IsPackaged)
+			{
+				RegisterPackagedUninstallMonitoring();
+			}
+
 			_ = startupService.SyncWithSettingsAsync();
 
 			scheduleService.Start();
@@ -161,6 +189,29 @@ namespace ProperHush
 			_isExiting = true;
 			_eapoConfigService?.DisableForShutdown();
 			DispatcherUnhandledException -= OnDispatcherUnhandledException;
+
+			if (_packagedUninstallWatchTimer is not null)
+			{
+				_packagedUninstallWatchTimer.Stop();
+				_packagedUninstallWatchTimer.Tick -= OnPackagedUninstallWatchTimerTick;
+				_packagedUninstallWatchTimer = null;
+			}
+
+#if WINDOWS10_0_19041_0_OR_GREATER
+			if (_packageCatalog is not null)
+			{
+				_packageCatalog.PackageUninstalling -= OnPackageUninstalling;
+				_packageCatalog.PackageUpdating -= OnPackageUpdating;
+				_packageCatalog = null;
+			}
+#endif
+
+			if (_lifecycleWindowSource is not null)
+			{
+				_lifecycleWindowSource.RemoveHook(LifecycleWndProc);
+				_lifecycleWindowSource.Dispose();
+				_lifecycleWindowSource = null;
+			}
 
 			if (_traySyncRetryTimer is not null)
 			{
@@ -224,6 +275,151 @@ namespace ProperHush
 			catch (Exception)
 			{
 			}
+		}
+
+		private void RegisterLifecycleWindow()
+		{
+			try
+			{
+				HwndSourceParameters parameters = new(LifecycleWindowName)
+				{
+					Width = 0,
+					Height = 0,
+					PositionX = 0,
+					PositionY = 0,
+					WindowStyle = unchecked((int)WsPopup),
+					ExtendedWindowStyle = (int)WsExNoActivate
+				};
+
+				_lifecycleWindowSource = new HwndSource(parameters);
+				_lifecycleWindowSource.AddHook(LifecycleWndProc);
+			}
+			catch (Exception)
+			{
+			}
+		}
+
+		private nint LifecycleWndProc(nint hwnd, int msg, nint wParam, nint lParam, ref bool handled)
+		{
+			switch (msg)
+			{
+				case WmQueryEndSession:
+					handled = true;
+					return 1;
+
+				case WmEndSession:
+					if (wParam != nint.Zero)
+					{
+						handled = true;
+						RequestGracefulExit();
+					}
+
+					return nint.Zero;
+
+				case WmClose:
+					handled = true;
+					RequestGracefulExit();
+					return nint.Zero;
+
+				default:
+					return nint.Zero;
+			}
+		}
+
+		private void RegisterPackagedUninstallMonitoring()
+		{
+#if WINDOWS10_0_19041_0_OR_GREATER
+			try
+			{
+				_currentPackageFullName = Package.Current.Id.FullName;
+				_packageCatalog = PackageCatalog.OpenForCurrentPackage();
+				_packageCatalog.PackageUninstalling += OnPackageUninstalling;
+				_packageCatalog.PackageUpdating += OnPackageUpdating;
+			}
+			catch (Exception)
+			{
+			}
+#endif
+
+			string? processPath = Environment.ProcessPath;
+			if (!string.IsNullOrWhiteSpace(processPath) &&
+				GetFileAttributesW(processPath) != InvalidFileAttributes)
+			{
+				_packagedProcessPath = processPath;
+				_packagedUninstallWatchTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher)
+				{
+					Interval = PackagedUninstallCheckInterval
+				};
+				_packagedUninstallWatchTimer.Tick += OnPackagedUninstallWatchTimerTick;
+				_packagedUninstallWatchTimer.Start();
+			}
+		}
+
+#if WINDOWS10_0_19041_0_OR_GREATER
+		private void OnPackageUninstalling(PackageCatalog sender, PackageUninstallingEventArgs args)
+		{
+			if (string.Equals(args.Package.Id.FullName, _currentPackageFullName, StringComparison.OrdinalIgnoreCase))
+			{
+				RequestGracefulExit();
+			}
+		}
+
+		private void OnPackageUpdating(PackageCatalog sender, PackageUpdatingEventArgs args)
+		{
+			if (string.Equals(args.SourcePackage.Id.FullName, _currentPackageFullName, StringComparison.OrdinalIgnoreCase))
+			{
+				RequestGracefulExit();
+			}
+		}
+#endif
+
+		private void OnPackagedUninstallWatchTimerTick(object? sender, EventArgs e)
+		{
+			if (_isExiting || string.IsNullOrWhiteSpace(_packagedProcessPath))
+			{
+				return;
+			}
+
+			if (GetFileAttributesW(_packagedProcessPath) == InvalidFileAttributes)
+			{
+				int error = Marshal.GetLastPInvokeError();
+				if (error is ErrorFileNotFound or ErrorPathNotFound)
+				{
+					RequestGracefulExit();
+				}
+			}
+		}
+
+		private void RequestGracefulExit()
+		{
+			if (_isExiting || Interlocked.Exchange(ref _exitRequested, 1) != 0)
+			{
+				return;
+			}
+
+			_eapoConfigService?.DisableForShutdown();
+
+			if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished)
+			{
+				return;
+			}
+
+			_ = Dispatcher.BeginInvoke(DispatcherPriority.Send, () =>
+			{
+				if (_isExiting)
+				{
+					return;
+				}
+
+				if (_windowService is not null)
+				{
+					_windowService.ExitApplication();
+				}
+				else
+				{
+					Shutdown();
+				}
+			});
 		}
 
 		private static void SignalExistingInstance()
@@ -506,6 +702,9 @@ namespace ProperHush
 		[LibraryImport("user32.dll", SetLastError = false)]
 		[return: MarshalAs(UnmanagedType.Bool)]
 		private static partial bool AllowSetForegroundWindow(uint dwProcessId);
+
+		[LibraryImport("kernel32.dll", EntryPoint = "GetFileAttributesW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
+		private static partial uint GetFileAttributesW(string lpFileName);
 	}
 
 }
