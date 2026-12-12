@@ -9,7 +9,7 @@
 ## What is ProperHush?
 
 ProperHush is a compact, native Windows 10/11 system tray utility that puts two practical, no-nonsense audio modes one click away: **Night Mode** (to rein in wall-shaking bass when everyone else is asleep) and **Voice Boost** (to pull mumbled dialogue forward without turning explosions into ear-splitting clipping).
-<p align="center"><img width="500" src="https://github.com/user-attachments/assets/6eb8f068-388d-4d57-9f11-ec9b272373a3" /></p>
+<p align="center"><img width="600" src="https://github.com/user-attachments/assets/6eb8f068-388d-4d57-9f11-ec9b272373a3" /></p>
 
 
 Instead of running a bloated audio suite or hijacking your system mixer, ProperHush manipulates **Equalizer APO** cleanly under the hood from your system tray, automates itself on a schedule, and leaves your audio signal completely untouched whenever its modes are turned off.
@@ -31,14 +31,14 @@ Instead of running a bloated audio suite or hijacking your system mixer, ProperH
 * **Voice Boost:** Targeted vocal clarity shaping (1 kHz and 2.5 kHz presence boosts with a gentle 6.5 kHz top-end roll-off) backed by a `-1.5 dB` headroom trim and the bundled **Airwindows ClipSoftly** soft clipper to keep sudden peaks smooth and distortion-free.
 * **Mix & Match:** Toggle **Night Mode** and **Voice Boost** independently, or run both at the same time.
 * **Per-Mode Strength Sliders:** Whenever a mode is active, a vertical strength slider appears right beside its button (**25% to 125%**, default 100%, in 5% steps with scroll-wheel support) so you can dial in anything from subtle refinement to heavy late-night suppression.
-<p align="center"><img width="500" src="https://github.com/user-attachments/assets/a16d3719-f08a-4c72-b6ca-060076c48315" /></p>
+<p align="center"><img width="600" src="https://github.com/user-attachments/assets/a16d3719-f08a-4c72-b6ca-060076c48315" /></p>
 
 ### Automated Scheduler & Missed-Event Recovery
 * **Day & Time Rules:** Schedule Night Mode, Voice Boost, both, or Off for any combination of days (Every day, Weekdays, Weekends, or individual days of the week).
 * **Fast Time Entry:** Supports both **12-hour (AM/PM)** and **24-hour** clock modes, direct keyboard digit typing, stepper buttons, and mouse-wheel scrolling over the hour and minute controls.
 * **Conflict Guard:** Prevents duplicate overlapping schedules by highlighting and smoothly scrolling directly to the conflicting entry.
 * **State Recovery:** If your PC was powered off, asleep, or locked when a scheduled change should have fired, ProperHush automatically catches up to the most recent missed schedule on boot, wake, or unlock—without overwriting manual changes you've already made afterward.
-<p align="center"><img width="500" src="https://github.com/user-attachments/assets/ee9e3810-7d11-48d1-a543-97e4013ddd3f" /></p>
+<p align="center"><img width="600" src="https://github.com/user-attachments/assets/ee9e3810-7d11-48d1-a543-97e4013ddd3f" /></p>
 
 ### System Tray Widget & Live Visualizer
 * **Quick Tray Access:** Left-click the tray icon to slide the popup in or out from behind the taskbar itself. Double-clicks are swallowed cleanly, and right-clicking opens the compact **Options / Exit** menu.
@@ -50,7 +50,7 @@ Instead of running a bloated audio suite or hijacking your system mixer, ProperH
 * **Live Output Switching:** Pick any playback endpoint registered with Equalizer APO straight from the top dropdown (or scroll over the closed dropdown with your mouse wheel to step through devices).
 * **Quick EAPO Access:** Jump directly into Equalizer APO's **Device Selector / Configurator** or hit **Refresh list** to detect newly enabled audio devices without restarting ProperHush.
 * **Dynamic Channel Awareness:** Automatically probes your selected device's actual speaker configuration (**Mono, Stereo, 2.1, Quad, Surround, 5.1, 6.1, 7.1**, or custom multi-channel layouts) and adapts the bundled Airwindows ClipSoftly soft-clipper routing per channel group—reacting live if your Windows speaker layout changes, preserving your surround and LFE channels.
-<p align="center"><img width="500" src="https://github.com/user-attachments/assets/63bd4f4b-b679-4a1d-b94f-8b4dc9f317e0" /></p>
+<p align="center"><img width="600" src="https://github.com/user-attachments/assets/63bd4f4b-b679-4a1d-b94f-8b4dc9f317e0" /></p>
 
 ### Clean Audio Pass-Through
 * Turning both modes **Off** or exiting ProperHush writes an empty pass-through config (`# ProperHush - Off`), unloading all ProperHush EQ and VST stages so your audio stays clean.
@@ -102,7 +102,7 @@ Choose whichever version:
 * **ProperHush** is free and open-source software licensed under the **GNU General Public License v3.0 (GPL-3.0)**. You are free to use, study, modify, and redistribute it under the terms of the GPL-3.0 license (see `LICENSE.txt` / [gpl-3.0](https://www.gnu.org/licenses/gpl-3.0.en.html)).
 * **Airwindows ClipSoftly** (bundled VST2 soft clipper) is licensed under the **MIT License** (see `THIRD_PARTY_LICENSES.txt`).
 * **Equalizer APO** (required dependency; official installer bundled in GitHub Setup releases) is licensed under the **GPL-2.0-or-later** license (Corresponding Source archive is provided alongside installer releases on the GitHub Releases page).
-<p align="center"><img width="500" src="https://github.com/user-attachments/assets/838f1a84-74ba-479c-855b-4b76b271c5ed" /></p>
+<p align="center"><img width="600" src="https://github.com/user-attachments/assets/838f1a84-74ba-479c-855b-4b76b271c5ed" /></p>
 
 
 ## Check Out My Other Projects
