@@ -60,6 +60,7 @@ Instead of running a bloated audio suite or hijacking your system mixer, ProperH
 * **Start on System Boot:** So it starts when your system starts.
 * **Quiet Startup Option:** Choose whether manually opening ProperHush pops up the main window or launches quietly into the tray.
 * **Zero Bloat, Zero Telemetry:** 100% free, open-source, offline, and private. All settings are stored locally in `%LocalAppData%\ProperHush\ProperHushSettings.json`.
+<p align="center"><img width="600" src="https://github.com/user-attachments/assets/838f1a84-74ba-479c-855b-4b76b271c5ed" /></p>
 
 ## System Requirements
 
@@ -101,8 +102,6 @@ Choose whichever version:
 * **ProperHush** is free and open-source software licensed under the **GNU General Public License v3.0 (GPL-3.0)**. You are free to use, study, modify, and redistribute it under the terms of the GPL-3.0 license (see `LICENSE.txt` / [gpl-3.0](https://www.gnu.org/licenses/gpl-3.0.en.html)).
 * **Airwindows ClipSoftly** (bundled VST2 soft clipper) is licensed under the **MIT License** (see `THIRD_PARTY_LICENSES.txt`).
 * **Equalizer APO** (required dependency; official installer bundled in GitHub Setup releases) is licensed under the **GPL-2.0-or-later** license (Corresponding Source archive is provided alongside installer releases on the GitHub Releases page).
-<p align="center"><img width="600" src="https://github.com/user-attachments/assets/838f1a84-74ba-479c-855b-4b76b271c5ed" /></p>
-
 
 ## Check Out My Other Projects
 
