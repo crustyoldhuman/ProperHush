@@ -117,7 +117,7 @@ Choose whichever version:
   * GitHub: https://github.com/crustyoldhuman/SkyPeek
   * Microsoft Store: https://apps.microsoft.com/detail/9pk6cb35bsgd
 
-If ProperHush saves your sleep or keeps your neighbors off your back, feel free to check out my streams on [Twitch](https://www.twitch.tv/crustyoldhuman) / [YouTube](https://youtube.com/@crustyoldhuman) or [throw me a coffee](https://www.paypal.com/ncp/payment/Q8QU63UWEDDVQ).
+If you like ProperHush and want to say "yo", feel free to check out my streams on [Twitch](https://www.twitch.tv/crustyoldhuman) / [YouTube](https://youtube.com/@crustyoldhuman) or [throw me a coffee](https://www.paypal.com/ncp/payment/Q8QU63UWEDDVQ).
 
 ---
 *-Created with love by [crustyoldhuman](https://github.com/crustyoldhuman)*
