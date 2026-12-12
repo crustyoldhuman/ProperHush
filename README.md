@@ -9,8 +9,7 @@
 ## What is ProperHush?
 
 ProperHush is a compact, native Windows 10/11 system tray utility that puts two practical, no-nonsense audio modes one click away: **Night Mode** (to rein in wall-shaking bass when everyone else is asleep) and **Voice Boost** (to pull mumbled dialogue forward without turning explosions into ear-splitting clipping).
-<p align="center"><img width="600" src="https://github.com/user-attachments/assets/6eb8f068-388d-4d57-9f11-ec9b272373a3" /></p>
-
+<p align="center"><img width="600" src="https://github.com/user-attachments/assets/a7d5e20d-98b5-498d-92ca-e66c9eb81d67" /></p>
 
 Instead of running a bloated audio suite or hijacking your system mixer, ProperHush manipulates **Equalizer APO** cleanly under the hood from your system tray, automates itself on a schedule, and leaves your audio signal completely untouched whenever its modes are turned off.
 
