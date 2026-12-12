@@ -3,8 +3,8 @@
 </h1>
 <p align="center"><img width="400" src="https://github.com/user-attachments/assets/70ba1923-c707-47b1-b347-363e6e5becd5" /></p>
 
-
-**A lightweight Windows system tray controller for late-night bass taming and dialogue clarity. Powered by Equalizer APO.**
+<h3 align="center">
+A lightweight Windows system tray controller for late-night bass taming and dialogue clarity. Powered by Equalizer APO.</h3>
 
 ## What is ProperHush?
 
