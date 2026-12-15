@@ -205,6 +205,53 @@ public sealed class SmoothScrollViewer : ScrollViewer
 		base.OnPreviewMouseDown(e);
 	}
 
+	protected override void OnPreviewMouseLeftButtonDown(MouseButtonEventArgs e)
+	{
+		if (!e.Handled &&
+			ScrollableHeight > 0 &&
+			e.OriginalSource is DependencyObject source &&
+			GetTemplateChild("PART_VerticalScrollBar") is ScrollBar verticalScrollBar &&
+			verticalScrollBar.IsVisible &&
+			verticalScrollBar.IsEnabled &&
+			IsDescendantOf(source, verticalScrollBar) &&
+			verticalScrollBar.Template?.FindName("PART_Track", verticalScrollBar) is Track track &&
+			track.Thumb is Thumb thumb &&
+			!thumb.IsDragging &&
+			!IsDescendantOf(source, thumb))
+		{
+			RepeatButton? repeatButton = FindAncestor<RepeatButton>(source, verticalScrollBar);
+			if (repeatButton is null ||
+				ReferenceEquals(repeatButton, track.DecreaseRepeatButton) ||
+				ReferenceEquals(repeatButton, track.IncreaseRepeatButton))
+			{
+				double targetOffset = track.ValueFromPoint(e.GetPosition(track));
+				if (!double.IsNaN(targetOffset) && !double.IsInfinity(targetOffset))
+				{
+					e.Handled = true;
+					StopAnimation();
+					_pendingResetToTop = false;
+
+					double clampedOffset = Math.Clamp(targetOffset, 0.0, ScrollableHeight);
+					_currentVerticalOffset = clampedOffset;
+					_targetVerticalOffset = clampedOffset;
+					_expectedVerticalOffset = clampedOffset;
+					ScrollToVerticalOffset(clampedOffset);
+					UpdateLayout();
+
+					MouseButtonEventArgs thumbMouseDown = new(e.MouseDevice, e.Timestamp, e.ChangedButton, e.StylusDevice)
+					{
+						RoutedEvent = MouseLeftButtonDownEvent,
+						Source = thumb
+					};
+					thumb.RaiseEvent(thumbMouseDown);
+					return;
+				}
+			}
+		}
+
+		base.OnPreviewMouseLeftButtonDown(e);
+	}
+
 	protected override void OnScrollChanged(ScrollChangedEventArgs e)
 	{
 		base.OnScrollChanged(e);
@@ -329,21 +376,49 @@ public sealed class SmoothScrollViewer : ScrollViewer
 		ScrollToVerticalOffset(_currentVerticalOffset);
 	}
 
-	private static bool IsDescendantOfScrollBar(DependencyObject? source)
+	private static bool IsDescendantOfScrollBar(DependencyObject? source) =>
+		FindAncestor<ScrollBar>(source, stopAt: null) is not null;
+
+	private static bool IsDescendantOf(DependencyObject? source, DependencyObject ancestor)
 	{
 		DependencyObject? current = source;
 		while (current is not null)
 		{
-			if (current is ScrollBar)
+			if (ReferenceEquals(current, ancestor))
 			{
 				return true;
 			}
 
-			current = current is Visual or Visual3D
-				? VisualTreeHelper.GetParent(current)
-				: LogicalTreeHelper.GetParent(current);
+			current = GetParent(current);
 		}
 
 		return false;
 	}
+
+	private static T? FindAncestor<T>(DependencyObject? source, DependencyObject? stopAt)
+		where T : DependencyObject
+	{
+		DependencyObject? current = source;
+		while (current is not null)
+		{
+			if (current is T match)
+			{
+				return match;
+			}
+
+			if (ReferenceEquals(current, stopAt))
+			{
+				return null;
+			}
+
+			current = GetParent(current);
+		}
+
+		return null;
+	}
+
+	private static DependencyObject? GetParent(DependencyObject element) =>
+		element is Visual or Visual3D
+			? VisualTreeHelper.GetParent(element)
+			: LogicalTreeHelper.GetParent(element);
 }

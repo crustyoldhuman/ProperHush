@@ -3,6 +3,7 @@
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -70,6 +71,8 @@ public partial class MainWindow : Window, ITrayPopupWindow
 		_hourScrollHighlightTimer.Tick += (_, _) => ClearScrollHighlight(ref _activeHourHighlightButton, _hourScrollHighlightTimer);
 		_minuteScrollHighlightTimer = new DispatcherTimer { Interval = ScrollHighlightDuration };
 		_minuteScrollHighlightTimer.Tick += (_, _) => ClearScrollHighlight(ref _activeMinuteHighlightButton, _minuteScrollHighlightTimer);
+		NightModeStrengthSlider.AddHandler(PreviewMouseLeftButtonDownEvent, new MouseButtonEventHandler(OnStrengthSliderPreviewMouseLeftButtonDown), handledEventsToo: true);
+		VoiceBoostStrengthSlider.AddHandler(PreviewMouseLeftButtonDownEvent, new MouseButtonEventHandler(OnStrengthSliderPreviewMouseLeftButtonDown), handledEventsToo: true);
 		IsVisibleChanged += OnWindowIsVisibleChanged;
 	}
 
@@ -348,9 +351,19 @@ public partial class MainWindow : Window, ITrayPopupWindow
 		e.Handled = true;
 	}
 
-	private void OnStrengthSliderPreviewMouseWheel(object sender, MouseWheelEventArgs e)
+	private void OnNightModeZonePreviewMouseWheel(object sender, MouseWheelEventArgs e)
 	{
-		if (e.Delta == 0 || sender is not Slider slider)
+		AdjustStrengthSlider(NightModeStrengthSlider, e);
+	}
+
+	private void OnVoiceBoostZonePreviewMouseWheel(object sender, MouseWheelEventArgs e)
+	{
+		AdjustStrengthSlider(VoiceBoostStrengthSlider, e);
+	}
+
+	private static void AdjustStrengthSlider(Slider slider, MouseWheelEventArgs e)
+	{
+		if (e.Delta == 0 || !slider.IsVisible || !slider.IsEnabled)
 		{
 			return;
 		}
@@ -358,6 +371,32 @@ public partial class MainWindow : Window, ITrayPopupWindow
 		double step = e.Delta > 0 ? slider.SmallChange : -slider.SmallChange;
 		slider.Value = Math.Clamp(slider.Value + step, slider.Minimum, slider.Maximum);
 		e.Handled = true;
+	}
+
+	private static void OnStrengthSliderPreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+	{
+		if (!e.Handled ||
+			sender is not Slider slider ||
+			!slider.IsMoveToPointEnabled ||
+			!slider.IsVisible ||
+			!slider.IsEnabled ||
+			slider.Template?.FindName("PART_Track", slider) is not Track track ||
+			track.Thumb is not Thumb thumb ||
+			thumb.IsDragging ||
+			thumb.IsMouseOver ||
+			IsDescendantOf(e.OriginalSource as DependencyObject, thumb))
+		{
+			return;
+		}
+
+		slider.UpdateLayout();
+
+		MouseButtonEventArgs thumbMouseDown = new(e.MouseDevice, e.Timestamp, e.ChangedButton, e.StylusDevice)
+		{
+			RoutedEvent = MouseLeftButtonDownEvent,
+			Source = thumb
+		};
+		thumb.RaiseEvent(thumbMouseDown);
 	}
 
 	private void OnHourZonePreviewMouseWheel(object sender, MouseWheelEventArgs e)

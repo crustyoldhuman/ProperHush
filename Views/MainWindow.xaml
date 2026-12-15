@@ -1139,7 +1139,9 @@
 							</StackPanel.Style>
 							<StackPanel Orientation="Horizontal"
                                     VerticalAlignment="Center"
-                                    Margin="10,0,28,0">
+                                    Margin="10,0,28,0"
+                                    Background="Transparent"
+                                    PreviewMouseWheel="OnNightModeZonePreviewMouseWheel">
 								<Button x:Name="NightModeButton"
                                     Command="{Binding ToggleNightModeCommand}"
                                     ToolTip="Night Mode">
@@ -1171,12 +1173,12 @@
 									</Viewbox>
 								</Button>
 
-								<Slider Minimum="25"
+								<Slider x:Name="NightModeStrengthSlider"
+                                    Minimum="25"
                                     Maximum="125"
                                     Value="{Binding NightModeStrength, Mode=TwoWay}"
                                     ToolTip="{Binding NightModeStrengthToolTip}"
-                                    Margin="-4,0,0,0"
-                                    PreviewMouseWheel="OnStrengthSliderPreviewMouseWheel">
+                                    Margin="-4,0,0,0">
 									<Slider.Style>
 										<Style TargetType="Slider" BasedOn="{StaticResource ModeStrengthSliderStyle}">
 											<Setter Property="Visibility" Value="Hidden" />
@@ -1191,7 +1193,9 @@
 							</StackPanel>
 
 							<StackPanel Orientation="Horizontal"
-                                    VerticalAlignment="Center">
+                                    VerticalAlignment="Center"
+                                    Background="Transparent"
+                                    PreviewMouseWheel="OnVoiceBoostZonePreviewMouseWheel">
 								<Button x:Name="VoiceBoostButton"
                                     Command="{Binding ToggleVoiceBoostCommand}"
                                     ToolTip="Voice Boost">
@@ -1238,12 +1242,12 @@
 									</Viewbox>
 								</Button>
 
-								<Slider Minimum="25"
+								<Slider x:Name="VoiceBoostStrengthSlider"
+                                    Minimum="25"
                                     Maximum="125"
                                     Value="{Binding VoiceBoostStrength, Mode=TwoWay}"
                                     ToolTip="{Binding VoiceBoostStrengthToolTip}"
-                                    Margin="0,0,0,0"
-                                    PreviewMouseWheel="OnStrengthSliderPreviewMouseWheel">
+                                    Margin="0,0,0,0">
 									<Slider.Style>
 										<Style TargetType="Slider" BasedOn="{StaticResource ModeStrengthSliderStyle}">
 											<Setter Property="Visibility" Value="Hidden" />

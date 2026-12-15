@@ -13,7 +13,7 @@
 	  ProcessorArchitecture="x64" />
 
 	<Properties>
-		<DisplayName>ProperHush: Night Audio &amp; Voice Boost</DisplayName>
+		<DisplayName>ProperHush</DisplayName>
 		<PublisherDisplayName>crustyoldhuman</PublisherDisplayName>
 		<Logo>Assets\StoreLogo.png</Logo>
 	</Properties>

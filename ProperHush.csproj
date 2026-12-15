@@ -75,4 +75,35 @@
     <Warning Text="Plugins\ClipSoftly.dll was not found; Voice Boost will fall back to EQ-only until the binary is bundled." />
   </Target>
 
+  <Target Name="RemoveNonEnglishRuntimePackResources"
+          AfterTargets="ResolveRuntimePackAssets">
+    <ItemGroup>
+      <RuntimePackAsset Remove="@(RuntimePackAsset)"
+                        Condition="'%(RuntimePackAsset.AssetType)' == 'resources'
+                                   And '%(RuntimePackAsset.DestinationSubDirectory)' != ''
+                                   And '%(RuntimePackAsset.DestinationSubDirectory)' != 'en\'
+                                   And '%(RuntimePackAsset.DestinationSubDirectory)' != 'en/'
+                                   And '%(RuntimePackAsset.DestinationSubDirectory)' != 'en-US\'
+                                   And '%(RuntimePackAsset.DestinationSubDirectory)' != 'en-US/'" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="RemoveNonEnglishPublishResources"
+          AfterTargets="ComputeResolvedFilesToPublishList"
+          BeforeTargets="_ComputeFilesToBundle;ComputeFilesToPublish">
+    <ItemGroup>
+      <_PublishDllCandidate Include="@(ResolvedFileToPublish)"
+                            Condition="'%(ResolvedFileToPublish.Extension)' == '.dll'">
+        <_SubDir>$([System.IO.Path]::GetDirectoryName('%(RelativePath)'))</_SubDir>
+        <_IsSatellite>$([System.String]::Copy('%(Filename)').ToLowerInvariant().EndsWith('.resources'))</_IsSatellite>
+      </_PublishDllCandidate>
+      <ResolvedFileToPublish Remove="@(_PublishDllCandidate)"
+                             Condition="'%(_PublishDllCandidate._IsSatellite)' == 'True'
+                                        And '%(_PublishDllCandidate._SubDir)' != ''
+                                        And '%(_PublishDllCandidate._SubDir)' != 'en'
+                                        And '%(_PublishDllCandidate._SubDir)' != 'en-US'" />
+      <_PublishDllCandidate Remove="@(_PublishDllCandidate)" />
+    </ItemGroup>
+  </Target>
+
 </Project>
