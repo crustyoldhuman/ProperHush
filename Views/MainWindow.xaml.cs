@@ -164,7 +164,9 @@ public partial class MainWindow : Window, ITrayPopupWindow
 
 		RootBorder.Effect = null;
 		NightModeButton.Effect = null;
+		NightModeLabel.Effect = null;
 		VoiceBoostButton.Effect = null;
+		VoiceBoostLabel.Effect = null;
 		InvalidateMeasure();
 		InvalidateArrange();
 
@@ -176,7 +178,9 @@ public partial class MainWindow : Window, ITrayPopupWindow
 			}
 
 			NightModeButton.ClearValue(EffectProperty);
+			NightModeLabel.ClearValue(EffectProperty);
 			VoiceBoostButton.ClearValue(EffectProperty);
+			VoiceBoostLabel.ClearValue(EffectProperty);
 			UpdateWindowShadow();
 			InvalidateVisual();
 		});
