@@ -8,7 +8,7 @@
 #define MyAppVersion GetStringFileInfo(PublishDir + "\" + MyAppExeName, PRODUCT_VERSION)
 
 #if MyAppVersion == ""
-  #define MyAppVersion "1.0.0"
+  #define MyAppVersion "1.0.1"
 #endif
 
 [Setup]
