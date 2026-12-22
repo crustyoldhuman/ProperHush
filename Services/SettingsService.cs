@@ -81,6 +81,8 @@ public sealed class SettingsService : ISettingsService
 						!HasJsonProperty(json, nameof(AppSettings.ApplyMissedSchedules)) ||
 						!HasJsonProperty(json, nameof(AppSettings.NewEventNightMode)) ||
 						!HasJsonProperty(json, nameof(AppSettings.NewEventVoiceBoost)) ||
+						!HasJsonProperty(json, nameof(AppSettings.NewEventNightModeStrength)) ||
+						!HasJsonProperty(json, nameof(AppSettings.NewEventVoiceBoostStrength)) ||
 						!HasJsonProperty(json, nameof(AppSettings.EapoInstallPath)) ||
 						!HasJsonProperty(json, nameof(AppSettings.SelectedDeviceGuid)) ||
 						!HasJsonProperty(json, nameof(AppSettings.SavedSoundMode)) ||
@@ -119,7 +121,29 @@ public sealed class SettingsService : ISettingsService
 			settings.VoiceBoostStrength,
 			AppSettings.MinModeStrength,
 			AppSettings.MaxModeStrength);
+		settings.NewEventNightModeStrength = Math.Clamp(
+			settings.NewEventNightModeStrength,
+			AppSettings.MinModeStrength,
+			AppSettings.MaxModeStrength);
+		settings.NewEventVoiceBoostStrength = Math.Clamp(
+			settings.NewEventVoiceBoostStrength,
+			AppSettings.MinModeStrength,
+			AppSettings.MaxModeStrength);
 		settings.ScheduledEvents ??= [];
+		for (int i = 0; i < settings.ScheduledEvents.Count; i++)
+		{
+			ScheduledEvent ev = settings.ScheduledEvents[i];
+			int clampedNight = Math.Clamp(ev.NightModeStrength, AppSettings.MinModeStrength, AppSettings.MaxModeStrength);
+			int clampedVoice = Math.Clamp(ev.VoiceBoostStrength, AppSettings.MinModeStrength, AppSettings.MaxModeStrength);
+			if (ev.NightModeStrength != clampedNight || ev.VoiceBoostStrength != clampedVoice)
+			{
+				settings.ScheduledEvents[i] = ev with
+				{
+					NightModeStrength = clampedNight,
+					VoiceBoostStrength = clampedVoice
+				};
+			}
+		}
 	}
 
 	private AppSettings? TryLoadLegacySettings()

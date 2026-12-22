@@ -42,6 +42,7 @@ namespace ProperHush
 		private const int ErrorFileNotFound = 2;
 		private const int ErrorPathNotFound = 3;
 		private static readonly TimeSpan PackagedUninstallCheckInterval = TimeSpan.FromSeconds(2);
+		private static readonly TimeSpan TrayWakeSettleDelay = TimeSpan.FromSeconds(2);
 		private static readonly TimeSpan[] TraySyncRetryDelays =
 		[
 			TimeSpan.FromSeconds(1),
@@ -73,6 +74,7 @@ namespace ProperHush
 		private DrawingIcon? _inactiveTrayIconTemplate;
 		private DrawingIcon? _currentTrayIcon;
 		private DispatcherTimer? _traySyncRetryTimer;
+		private DispatcherTimer? _trayWakeSettleTimer;
 		private int _traySyncRetryAttempt;
 		private bool _trayIconNeedsSync;
 		private bool _trayToolTipNeedsSync;
@@ -144,6 +146,11 @@ namespace ProperHush
 
 			_traySyncRetryTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher);
 			_traySyncRetryTimer.Tick += OnTraySyncRetryTimerTick;
+			_trayWakeSettleTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher)
+			{
+				Interval = TrayWakeSettleDelay
+			};
+			_trayWakeSettleTimer.Tick += OnTrayWakeSettleTimerTick;
 			SystemEvents.PowerModeChanged += OnPowerModeChanged;
 			SystemEvents.SessionSwitch += OnSessionSwitch;
 
@@ -213,6 +220,13 @@ namespace ProperHush
 				_traySyncRetryTimer.Stop();
 				_traySyncRetryTimer.Tick -= OnTraySyncRetryTimerTick;
 				_traySyncRetryTimer = null;
+			}
+
+			if (_trayWakeSettleTimer is not null)
+			{
+				_trayWakeSettleTimer.Stop();
+				_trayWakeSettleTimer.Tick -= OnTrayWakeSettleTimerTick;
+				_trayWakeSettleTimer = null;
 			}
 
 			_trayViewModel?.PropertyChanged -= OnTrayViewModelPropertyChanged;
@@ -298,7 +312,7 @@ namespace ProperHush
 		{
 			if (_taskbarCreatedMessage != 0 && unchecked((uint)msg) == _taskbarCreatedMessage)
 			{
-				QueueFullTraySync();
+				QueueFullTraySync(scheduleSettleSync: true);
 				return nint.Zero;
 			}
 
@@ -670,7 +684,7 @@ namespace ProperHush
 		{
 			if (e.Mode == PowerModes.Resume)
 			{
-				QueuePendingTraySync();
+				QueueFullTraySync(scheduleSettleSync: true);
 			}
 		}
 
@@ -678,29 +692,23 @@ namespace ProperHush
 		{
 			if (e.Reason == SessionSwitchReason.SessionUnlock)
 			{
-				QueuePendingTraySync();
+				QueueFullTraySync(scheduleSettleSync: true);
 			}
 		}
 
-		private void QueuePendingTraySync()
+		private void OnTrayWakeSettleTimerTick(object? sender, EventArgs e)
 		{
+			_trayWakeSettleTimer?.Stop();
 			if (_isExiting)
 			{
 				return;
 			}
 
-			_ = Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
-			{
-				if (_isExiting || (!_trayIconNeedsSync && !_trayToolTipNeedsSync))
-				{
-					return;
-				}
-
-				SyncTrayVisuals(syncIcon: false, syncToolTip: false, resetBackoff: true);
-			});
+			_trayViewModel?.RefreshState();
+			SyncTrayVisuals(syncIcon: true, syncToolTip: true, resetBackoff: true);
 		}
 
-		private void QueueFullTraySync()
+		private void QueueFullTraySync(bool scheduleSettleSync = false)
 		{
 			if (_isExiting)
 			{
@@ -714,7 +722,14 @@ namespace ProperHush
 					return;
 				}
 
+				_trayViewModel?.RefreshState();
 				SyncTrayVisuals(syncIcon: true, syncToolTip: true, resetBackoff: true);
+
+				if (scheduleSettleSync && _trayWakeSettleTimer is not null)
+				{
+					_trayWakeSettleTimer.Stop();
+					_trayWakeSettleTimer.Start();
+				}
 			});
 		}
 

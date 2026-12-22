@@ -1,5 +1,6 @@
 ﻿// Copyright (C) 2026 Kevin Stanislawski
 // SPDX-License-Identifier: GPL-3.0-only
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ProperHush.Models;
@@ -26,8 +27,14 @@ public partial class ScheduledEventItemViewModel(
 	public string DaysText { get; } = model.Days.ToDisplayString();
 	public bool NightModeEnabled { get; } = model.NightModeEnabled;
 	public bool VoiceBoostEnabled { get; } = model.VoiceBoostEnabled;
-	public string NightModeStateText => NightModeEnabled ? "On" : "Off";
-	public string VoiceBoostStateText => VoiceBoostEnabled ? "On" : "Off";
+	public int NightModeStrength { get; } = Math.Clamp(model.NightModeStrength, AppSettings.MinModeStrength, AppSettings.MaxModeStrength);
+	public int VoiceBoostStrength { get; } = Math.Clamp(model.VoiceBoostStrength, AppSettings.MinModeStrength, AppSettings.MaxModeStrength);
+	public string NightModeStateText => NightModeEnabled
+		? string.Create(CultureInfo.InvariantCulture, $"{NightModeStrength}%")
+		: "Off";
+	public string VoiceBoostStateText => VoiceBoostEnabled
+		? string.Create(CultureInfo.InvariantCulture, $"{VoiceBoostStrength}%")
+		: "Off";
 
 	[ObservableProperty]
 	public partial bool IsDuplicateHighlighted { get; set; }

@@ -167,6 +167,8 @@ public partial class MainWindow : Window, ITrayPopupWindow
 		NightModeLabel.Effect = null;
 		VoiceBoostButton.Effect = null;
 		VoiceBoostLabel.Effect = null;
+		ScheduleNightModeGlyph.Effect = null;
+		ScheduleVoiceBoostGlyph.Effect = null;
 		InvalidateMeasure();
 		InvalidateArrange();
 
@@ -181,6 +183,8 @@ public partial class MainWindow : Window, ITrayPopupWindow
 			NightModeLabel.ClearValue(EffectProperty);
 			VoiceBoostButton.ClearValue(EffectProperty);
 			VoiceBoostLabel.ClearValue(EffectProperty);
+			ScheduleNightModeGlyph.ClearValue(EffectProperty);
+			ScheduleVoiceBoostGlyph.ClearValue(EffectProperty);
 			UpdateWindowShadow();
 			InvalidateVisual();
 		});
@@ -439,6 +443,36 @@ public partial class MainWindow : Window, ITrayPopupWindow
 			ref _activeMinuteHighlightButton,
 			_minuteScrollHighlightTimer);
 		e.Handled = true;
+	}
+
+	private void OnNewEventNightModeStrengthPreviewMouseWheel(object sender, MouseWheelEventArgs e)
+	{
+		if (e.Delta == 0 || DataContext is not MainViewModel viewModel)
+		{
+			return;
+		}
+
+		int direction = e.Delta > 0 ? 1 : -1;
+		if (viewModel.StepNewEventNightModeStrengthCommand.CanExecute(direction))
+		{
+			viewModel.StepNewEventNightModeStrengthCommand.Execute(direction);
+			e.Handled = true;
+		}
+	}
+
+	private void OnNewEventVoiceBoostStrengthPreviewMouseWheel(object sender, MouseWheelEventArgs e)
+	{
+		if (e.Delta == 0 || DataContext is not MainViewModel viewModel)
+		{
+			return;
+		}
+
+		int direction = e.Delta > 0 ? 1 : -1;
+		if (viewModel.StepNewEventVoiceBoostStrengthCommand.CanExecute(direction))
+		{
+			viewModel.StepNewEventVoiceBoostStrengthCommand.Execute(direction);
+			e.Handled = true;
+		}
 	}
 
 	private void OnTimeTextBoxGotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)

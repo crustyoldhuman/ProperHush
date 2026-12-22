@@ -14,6 +14,7 @@ namespace ProperHush.Views.Controls;
 public sealed class SmoothScrollViewer : ScrollViewer
 {
 	private const double StopThresholdDip = 0.25;
+	private const double EdgeFadeEpsilonDip = 0.25;
 	private const double MaxFrameDeltaSeconds = 0.05;
 
 	public static readonly DependencyProperty WheelScrollStepProperty =
@@ -37,12 +38,26 @@ public sealed class SmoothScrollViewer : ScrollViewer
 			typeof(SmoothScrollViewer),
 			new PropertyMetadata(true, OnIsAnimationsEnabledChanged));
 
+	public static readonly DependencyProperty EdgeFadeHeightProperty =
+		DependencyProperty.Register(
+			nameof(EdgeFadeHeight),
+			typeof(double),
+			typeof(SmoothScrollViewer),
+			new PropertyMetadata(0.0, OnEdgeFadeHeightChanged));
+
 	private double _currentVerticalOffset;
 	private double _targetVerticalOffset;
 	private double _expectedVerticalOffset;
 	private long _lastFrameTimestamp;
 	private bool _isAnimating;
 	private bool _pendingResetToTop;
+	private FrameworkElement? _scrollContentPresenter;
+	private LinearGradientBrush? _edgeFadeMask;
+	private GradientStop? _topEdgeStop;
+	private GradientStop? _topInnerStop;
+	private GradientStop? _bottomInnerStop;
+	private GradientStop? _bottomEdgeStop;
+	private bool _isEdgeFadeMaskApplied;
 
 	public double WheelScrollStep
 	{
@@ -62,12 +77,37 @@ public sealed class SmoothScrollViewer : ScrollViewer
 		set => SetValue(IsAnimationsEnabledProperty, value);
 	}
 
+	public double EdgeFadeHeight
+	{
+		get => (double)GetValue(EdgeFadeHeightProperty);
+		set => SetValue(EdgeFadeHeightProperty, value);
+	}
+
 	public SmoothScrollViewer()
 	{
 		SetResourceReference(IsAnimationsEnabledProperty, WindowsVisualSettingsService.AreAnimationsEnabledResourceKey);
 		Loaded += OnLoaded;
 		IsVisibleChanged += OnIsVisibleChanged;
 		Unloaded += OnUnloaded;
+	}
+
+	public override void OnApplyTemplate()
+	{
+		if (_scrollContentPresenter is not null)
+		{
+			_scrollContentPresenter.SizeChanged -= OnScrollContentPresenterSizeChanged;
+			ClearEdgeFadeMask();
+		}
+
+		base.OnApplyTemplate();
+
+		_scrollContentPresenter = GetTemplateChild("PART_ScrollContentPresenter") as FrameworkElement;
+		if (_scrollContentPresenter is not null)
+		{
+			_scrollContentPresenter.SizeChanged += OnScrollContentPresenterSizeChanged;
+		}
+
+		UpdateEdgeFadeMask();
 	}
 
 	public void ResetToTop()
@@ -255,6 +295,7 @@ public sealed class SmoothScrollViewer : ScrollViewer
 	protected override void OnScrollChanged(ScrollChangedEventArgs e)
 	{
 		base.OnScrollChanged(e);
+		UpdateEdgeFadeMask();
 
 		if (!_isAnimating)
 		{
@@ -277,6 +318,7 @@ public sealed class SmoothScrollViewer : ScrollViewer
 	private void OnLoaded(object sender, RoutedEventArgs e)
 	{
 		ApplyPendingResetToTop();
+		UpdateEdgeFadeMask();
 	}
 
 	private void OnIsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
@@ -284,11 +326,112 @@ public sealed class SmoothScrollViewer : ScrollViewer
 		if (IsVisible)
 		{
 			ApplyPendingResetToTop();
+			UpdateEdgeFadeMask();
 		}
 		else
 		{
 			StopAnimation();
 		}
+	}
+
+	private void OnScrollContentPresenterSizeChanged(object sender, SizeChangedEventArgs e)
+	{
+		UpdateEdgeFadeMask();
+	}
+
+	private static void OnEdgeFadeHeightChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+	{
+		if (d is SmoothScrollViewer viewer)
+		{
+			viewer.UpdateEdgeFadeMask();
+		}
+	}
+
+	private void UpdateEdgeFadeMask()
+	{
+		if (_scrollContentPresenter is null)
+		{
+			return;
+		}
+
+		double fadeHeight = EdgeFadeHeight;
+		double viewportHeight = _scrollContentPresenter.ActualHeight;
+		double scrollableHeight = ScrollableHeight;
+
+		if (fadeHeight <= 0.0 ||
+			double.IsNaN(fadeHeight) ||
+			double.IsInfinity(fadeHeight) ||
+			viewportHeight <= 0.0 ||
+			scrollableHeight <= EdgeFadeEpsilonDip)
+		{
+			ClearEdgeFadeMask();
+			return;
+		}
+
+		double effectiveFade = Math.Min(fadeHeight, viewportHeight * 0.45);
+		double topFadePx = VerticalOffset > EdgeFadeEpsilonDip
+			? Math.Min(effectiveFade, VerticalOffset)
+			: 0.0;
+		double remainingBottom = scrollableHeight - VerticalOffset;
+		double bottomFadePx = remainingBottom > EdgeFadeEpsilonDip
+			? Math.Min(effectiveFade, remainingBottom)
+			: 0.0;
+
+		if (topFadePx <= 0.0 && bottomFadePx <= 0.0)
+		{
+			ClearEdgeFadeMask();
+			return;
+		}
+
+		EnsureEdgeFadeMask();
+
+		_edgeFadeMask!.EndPoint = new Point(0.0, viewportHeight);
+		_topEdgeStop!.Color = topFadePx > 0.0 ? Colors.Transparent : Colors.Black;
+		_topInnerStop!.Offset = topFadePx > 0.0 ? topFadePx / viewportHeight : 0.0;
+		_bottomInnerStop!.Offset = bottomFadePx > 0.0 ? 1.0 - (bottomFadePx / viewportHeight) : 1.0;
+		_bottomEdgeStop!.Color = bottomFadePx > 0.0 ? Colors.Transparent : Colors.Black;
+
+		if (!_isEdgeFadeMaskApplied)
+		{
+			_scrollContentPresenter.OpacityMask = _edgeFadeMask;
+			_isEdgeFadeMaskApplied = true;
+		}
+	}
+
+	private void ClearEdgeFadeMask()
+	{
+		if (_isEdgeFadeMaskApplied && _scrollContentPresenter is not null)
+		{
+			_scrollContentPresenter.OpacityMask = null;
+			_isEdgeFadeMaskApplied = false;
+		}
+	}
+
+	private void EnsureEdgeFadeMask()
+	{
+		if (_edgeFadeMask is not null)
+		{
+			return;
+		}
+
+		_topEdgeStop = new GradientStop(Colors.Black, 0.0);
+		_topInnerStop = new GradientStop(Colors.Black, 0.0);
+		_bottomInnerStop = new GradientStop(Colors.Black, 1.0);
+		_bottomEdgeStop = new GradientStop(Colors.Black, 1.0);
+
+		_edgeFadeMask = new LinearGradientBrush
+		{
+			MappingMode = BrushMappingMode.Absolute,
+			StartPoint = new Point(0.0, 0.0),
+			EndPoint = new Point(0.0, 1.0),
+			GradientStops = new GradientStopCollection
+			{
+				_topEdgeStop,
+				_topInnerStop,
+				_bottomInnerStop,
+				_bottomEdgeStop
+			}
+		};
 	}
 
 	private void ApplyPendingResetToTop()

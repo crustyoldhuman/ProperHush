@@ -9,7 +9,7 @@
 	<Identity
 	  Name="crustyoldhuman.ProperHushNightAudioVoiceBoost"
 	  Publisher="CN=B6D2EA96-72C0-489A-B1AB-D0B04A7E7493"
-	  Version="1.0.1.0"
+	  Version="1.1.0.0"
 	  ProcessorArchitecture="x64" />
 
 	<Properties>

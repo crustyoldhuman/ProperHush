@@ -115,7 +115,7 @@ public sealed class ScheduleService : IScheduleService, IDisposable
 		{
 			ScheduledEvent ev = _events[index];
 			if (ev.LastTriggered < mostRecentTargetTime &&
-				TryApplyScheduledMode(ev.GetTargetSoundMode()))
+				TryApplyScheduledEvent(ev))
 			{
 				_events[index] = ev with { LastTriggered = now };
 				recoveredAny = true;
@@ -257,7 +257,7 @@ public sealed class ScheduleService : IScheduleService, IDisposable
 				ev.Hour == currentMinute.Hour &&
 				ev.Minute == currentMinute.Minute &&
 				ev.LastTriggered < currentMinute &&
-				TryApplyScheduledMode(ev.GetTargetSoundMode()))
+				TryApplyScheduledEvent(ev))
 			{
 				_events[i] = ev with { LastTriggered = currentMinute };
 				triggeredAny = true;
@@ -360,6 +360,8 @@ public sealed class ScheduleService : IScheduleService, IDisposable
 		if (updateSavedSoundMode)
 		{
 			settings.SavedSoundMode = _eapoConfigService.CurrentState.ActiveMode;
+			settings.NightModeStrength = _eapoConfigService.NightModeStrength;
+			settings.VoiceBoostStrength = _eapoConfigService.VoiceBoostStrength;
 		}
 
 		_settingsService.Save(settings);
@@ -371,9 +373,13 @@ public sealed class ScheduleService : IScheduleService, IDisposable
 		EventsChanged?.Invoke(this, EventArgs.Empty);
 	}
 
-	private bool TryApplyScheduledMode(SoundMode targetMode)
+	private bool TryApplyScheduledEvent(ScheduledEvent scheduledEvent)
 	{
-		_eapoConfigService.SetSoundMode(targetMode);
+		SoundMode targetMode = scheduledEvent.GetTargetSoundMode();
+		int? targetNightStrength = scheduledEvent.NightModeEnabled ? scheduledEvent.NightModeStrength : null;
+		int? targetVoiceStrength = scheduledEvent.VoiceBoostEnabled ? scheduledEvent.VoiceBoostStrength : null;
+
+		_eapoConfigService.SetSoundMode(targetMode, targetNightStrength, targetVoiceStrength);
 		SoundModeState state = _eapoConfigService.CurrentState;
 		if (state.ActiveMode != targetMode)
 		{

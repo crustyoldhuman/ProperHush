@@ -139,12 +139,26 @@ public partial class MainViewModel : ObservableObject, IDisposable
 	public partial bool Use24HourClock { get; set; }
 
 	[ObservableProperty]
-	[NotifyPropertyChangedFor(nameof(NewEventNightModeLabel))]
+	[NotifyPropertyChangedFor(nameof(NewEventNightModeToolTip))]
+	[NotifyCanExecuteChangedFor(nameof(StepNewEventNightModeStrengthCommand))]
 	public partial bool NewEventNightMode { get; set; } = true;
 
 	[ObservableProperty]
-	[NotifyPropertyChangedFor(nameof(NewEventVoiceBoostLabel))]
+	[NotifyPropertyChangedFor(nameof(NewEventVoiceBoostToolTip))]
+	[NotifyCanExecuteChangedFor(nameof(StepNewEventVoiceBoostStrengthCommand))]
 	public partial bool NewEventVoiceBoost { get; set; }
+
+	[ObservableProperty]
+	[NotifyPropertyChangedFor(nameof(NewEventNightModeStrengthText))]
+	[NotifyPropertyChangedFor(nameof(NewEventNightModeToolTip))]
+	[NotifyPropertyChangedFor(nameof(NewEventNightModeStrengthToolTip))]
+	public partial int NewEventNightModeStrength { get; set; } = AppSettings.DefaultModeStrength;
+
+	[ObservableProperty]
+	[NotifyPropertyChangedFor(nameof(NewEventVoiceBoostStrengthText))]
+	[NotifyPropertyChangedFor(nameof(NewEventVoiceBoostToolTip))]
+	[NotifyPropertyChangedFor(nameof(NewEventVoiceBoostStrengthToolTip))]
+	public partial int NewEventVoiceBoostStrength { get; set; } = AppSettings.DefaultModeStrength;
 
 	[ObservableProperty]
 	public partial string? ScheduleToastMessage { get; set; }
@@ -162,9 +176,21 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
 	public string MeridiemText => IsPm ? "PM" : "AM";
 
-	public string NewEventNightModeLabel => NewEventNightMode ? "Night: On" : "Night: Off";
+	public string NewEventNightModeStrengthText => string.Create(CultureInfo.InvariantCulture, $"{NewEventNightModeStrength}%");
 
-	public string NewEventVoiceBoostLabel => NewEventVoiceBoost ? "Voice: On" : "Voice: Off";
+	public string NewEventVoiceBoostStrengthText => string.Create(CultureInfo.InvariantCulture, $"{NewEventVoiceBoostStrength}%");
+
+	public string NewEventNightModeToolTip => NewEventNightMode
+		? $"Night Mode: On ({NewEventNightModeStrength}%) — click to toggle"
+		: $"Night Mode: Off ({NewEventNightModeStrength}%) — click to toggle";
+
+	public string NewEventVoiceBoostToolTip => NewEventVoiceBoost
+		? $"Voice Boost: On ({NewEventVoiceBoostStrength}%) — click to toggle"
+		: $"Voice Boost: Off ({NewEventVoiceBoostStrength}%) — click to toggle";
+
+	public string NewEventNightModeStrengthToolTip => $"Night Mode strength: {NewEventNightModeStrength}% (drag knob or scroll)";
+
+	public string NewEventVoiceBoostStrengthToolTip => $"Voice Boost strength: {NewEventVoiceBoostStrength}% (drag knob or scroll)";
 
 	public IReadOnlyList<EapoDevice> AvailableDevices => _eapoConfigService.AvailableDevices;
 
@@ -225,6 +251,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
 		NewEventNightMode = _settingsService.CurrentSettings.NewEventNightMode;
 		NewEventVoiceBoost = _settingsService.CurrentSettings.NewEventVoiceBoost;
+		NewEventNightModeStrength = SnapModeStrength(_settingsService.CurrentSettings.NewEventNightModeStrength);
+		NewEventVoiceBoostStrength = SnapModeStrength(_settingsService.CurrentSettings.NewEventVoiceBoostStrength);
 
 		RefreshScheduledEvents();
 		_isInitialized = true;
@@ -352,6 +380,54 @@ public partial class MainViewModel : ObservableObject, IDisposable
 		}
 
 		settings.NewEventVoiceBoost = value;
+		_settingsService.Save(settings);
+	}
+
+	partial void OnNewEventNightModeStrengthChanged(int value)
+	{
+		if (!_isInitialized)
+		{
+			return;
+		}
+
+		int snapped = SnapModeStrength(value);
+		if (value != snapped)
+		{
+			NewEventNightModeStrength = snapped;
+			return;
+		}
+
+		AppSettings settings = _settingsService.CurrentSettings;
+		if (settings.NewEventNightModeStrength == snapped)
+		{
+			return;
+		}
+
+		settings.NewEventNightModeStrength = snapped;
+		_settingsService.Save(settings);
+	}
+
+	partial void OnNewEventVoiceBoostStrengthChanged(int value)
+	{
+		if (!_isInitialized)
+		{
+			return;
+		}
+
+		int snapped = SnapModeStrength(value);
+		if (value != snapped)
+		{
+			NewEventVoiceBoostStrength = snapped;
+			return;
+		}
+
+		AppSettings settings = _settingsService.CurrentSettings;
+		if (settings.NewEventVoiceBoostStrength == snapped)
+		{
+			return;
+		}
+
+		settings.NewEventVoiceBoostStrength = snapped;
 		_settingsService.Save(settings);
 	}
 
@@ -612,11 +688,42 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
 		return input.Digit.ToString();
 	}
-
 	[RelayCommand]
 	private void ToggleMeridiem()
 	{
 		IsPm = !IsPm;
+	}
+
+	[RelayCommand(CanExecute = nameof(NewEventNightMode))]
+	private void StepNewEventNightModeStrength(int direction)
+	{
+		if (direction == 0)
+		{
+			return;
+		}
+
+		int delta = direction > 0 ? AppSettings.ModeStrengthStep : -AppSettings.ModeStrengthStep;
+		NewEventNightModeStrength = SnapModeStrength(NewEventNightModeStrength + delta);
+	}
+
+	[RelayCommand(CanExecute = nameof(NewEventVoiceBoost))]
+	private void StepNewEventVoiceBoostStrength(int direction)
+	{
+		if (direction == 0)
+		{
+			return;
+		}
+
+		int delta = direction > 0 ? AppSettings.ModeStrengthStep : -AppSettings.ModeStrengthStep;
+		NewEventVoiceBoostStrength = SnapModeStrength(NewEventVoiceBoostStrength + delta);
+	}
+
+	private static int SnapModeStrength(int value)
+	{
+		int clamped = Math.Clamp(value, AppSettings.MinModeStrength, AppSettings.MaxModeStrength);
+		int offset = clamped - AppSettings.MinModeStrength;
+		int snappedOffset = (int)Math.Round(offset / (double)AppSettings.ModeStrengthStep, MidpointRounding.AwayFromZero) * AppSettings.ModeStrengthStep;
+		return Math.Clamp(AppSettings.MinModeStrength + snappedOffset, AppSettings.MinModeStrength, AppSettings.MaxModeStrength);
 	}
 
 	[RelayCommand(CanExecute = nameof(CanAddScheduledEvent))]
@@ -654,6 +761,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
 			Minute = minute,
 			NightModeEnabled = NewEventNightMode,
 			VoiceBoostEnabled = NewEventVoiceBoost,
+			NightModeStrength = NewEventNightModeStrength,
+			VoiceBoostStrength = NewEventVoiceBoostStrength,
 			IsEnabled = true
 		};
 
@@ -827,6 +936,18 @@ public partial class MainViewModel : ObservableObject, IDisposable
 		if (VoiceBoostStrength != clampedVoice)
 		{
 			VoiceBoostStrength = clampedVoice;
+		}
+
+		int snappedNewNight = SnapModeStrength(settings.NewEventNightModeStrength);
+		if (NewEventNightModeStrength != snappedNewNight)
+		{
+			NewEventNightModeStrength = snappedNewNight;
+		}
+
+		int snappedNewVoice = SnapModeStrength(settings.NewEventVoiceBoostStrength);
+		if (NewEventVoiceBoostStrength != snappedNewVoice)
+		{
+			NewEventVoiceBoostStrength = snappedNewVoice;
 		}
 
 		if (!string.IsNullOrWhiteSpace(settings.SelectedDeviceGuid) &&

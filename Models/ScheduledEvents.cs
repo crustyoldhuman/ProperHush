@@ -84,6 +84,8 @@ public sealed record ScheduledEvent
 	public int Minute { get; init; }
 	public bool NightModeEnabled { get; init; }
 	public bool VoiceBoostEnabled { get; init; }
+	public int NightModeStrength { get; init; } = AppSettings.DefaultModeStrength;
+	public int VoiceBoostStrength { get; init; } = AppSettings.DefaultModeStrength;
 	public bool IsEnabled { get; init; } = true;
 	public DateTime LastTriggered { get; init; } = DateTime.MinValue;
 

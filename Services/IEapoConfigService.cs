@@ -21,6 +21,7 @@ public interface IEapoConfigService
 	void SetSelectedDevice(EapoDevice? device);
 	void SelectDeviceByGuid(string? deviceGuid);
 	void SetSoundMode(SoundMode mode);
+	void SetSoundMode(SoundMode mode, int? nightModeStrength, int? voiceBoostStrength);
 	void SetModeStrengths(int nightModeStrength, int voiceBoostStrength);
 	void DisableForShutdown();
 }

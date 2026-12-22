@@ -123,8 +123,13 @@ public sealed partial class EapoConfigService : IEapoConfigService, IDisposable
 	private IMMDeviceEnumerator? _notificationEnumerator;
 	private EndpointFormatNotificationClient? _notificationClient;
 	private bool _isNotificationRegistered;
+	private volatile SoundModeState _currentState;
 
-	public SoundModeState CurrentState { get; private set; }
+	public SoundModeState CurrentState
+	{
+		get => _currentState;
+		private set => _currentState = value;
+	}
 
 	public string? EapoInstallPath
 	{
@@ -202,13 +207,13 @@ public sealed partial class EapoConfigService : IEapoConfigService, IDisposable
 			_managedConfigPath = Path.Combine(resolvedConfigDir, ManagedConfigFileName);
 			_pluginDllPath = GetPreferredPluginDllPath(resolvedConfigDir);
 			(string initStatus, bool hasError, bool isEapoMissing) = InitializeManagedConfig(resolvedConfigDir);
-			CurrentState = new SoundModeState(SoundMode.Off, _managedConfigPath, initStatus, hasError, _selectedDevice, isEapoMissing);
+			_currentState = new SoundModeState(SoundMode.Off, _managedConfigPath, initStatus, hasError, _selectedDevice, isEapoMissing);
 		}
 		else
 		{
 			_isDirectoryAvailable = false;
 			_managedConfigPath = Path.Combine(DefaultEapoConfigDir, ManagedConfigFileName);
-			CurrentState = new SoundModeState(
+			_currentState = new SoundModeState(
 				SoundMode.Off,
 				_managedConfigPath,
 				EapoMissingStatusMessage,
@@ -690,6 +695,11 @@ public sealed partial class EapoConfigService : IEapoConfigService, IDisposable
 
 	public void SetSoundMode(SoundMode mode)
 	{
+		SetSoundMode(mode, nightModeStrength: null, voiceBoostStrength: null);
+	}
+
+	public void SetSoundMode(SoundMode mode, int? nightModeStrength, int? voiceBoostStrength)
+	{
 		SoundModeState updatedState;
 
 		lock (_syncLock)
@@ -699,7 +709,27 @@ public sealed partial class EapoConfigService : IEapoConfigService, IDisposable
 				return;
 			}
 
+			int previousNight = _nightModeStrength;
+			int previousVoice = _voiceBoostStrength;
+
+			if (nightModeStrength.HasValue)
+			{
+				_nightModeStrength = Math.Clamp(nightModeStrength.Value, AppSettings.MinModeStrength, AppSettings.MaxModeStrength);
+			}
+
+			if (voiceBoostStrength.HasValue)
+			{
+				_voiceBoostStrength = Math.Clamp(voiceBoostStrength.Value, AppSettings.MinModeStrength, AppSettings.MaxModeStrength);
+			}
+
 			updatedState = ApplySoundModeLocked(mode);
+
+			if (updatedState.ActiveMode != mode ||
+				(updatedState.HasError && !updatedState.StatusMessage.StartsWith("ClipSoftly DLL not found", StringComparison.Ordinal)))
+			{
+				_nightModeStrength = previousNight;
+				_voiceBoostStrength = previousVoice;
+			}
 		}
 
 		StateChanged?.Invoke(this, updatedState);
@@ -1015,7 +1045,7 @@ public sealed partial class EapoConfigService : IEapoConfigService, IDisposable
 
 		if (updatedState is not null)
 		{
-			StateChanged?.Invoke(this, updatedState);
+			StateChanged?.Invoke(this, _currentState);
 		}
 	}
 

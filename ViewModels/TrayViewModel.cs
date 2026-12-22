@@ -77,10 +77,16 @@ public partial class TrayViewModel : ObservableObject
 		_windowService.ExitApplication();
 	}
 
+	public void RefreshState()
+	{
+		SoundMode currentMode = _eapoConfigService.CurrentState.ActiveMode;
+		IsAnyModeActive = currentMode != SoundMode.Off;
+		ToolTipText = FormatToolTip(currentMode);
+	}
+
 	private void OnEapoStateChanged(object? sender, SoundModeState state)
 	{
-		IsAnyModeActive = state.ActiveMode != SoundMode.Off;
-		ToolTipText = FormatToolTip(state.ActiveMode);
+		RefreshState();
 	}
 
 	private static string FormatToolTip(SoundMode mode) => mode switch
