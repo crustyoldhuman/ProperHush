@@ -37,7 +37,7 @@ Instead of running a bloated audio suite or hijacking your system mixer, ProperH
 * **Fast Time Entry:** Supports both **12-hour (AM/PM)** and **24-hour** clock modes, direct keyboard digit typing, stepper buttons, and mouse-wheel scrolling over the hour and minute controls.
 * **Conflict Guard:** Prevents duplicate overlapping schedules by highlighting and smoothly scrolling directly to the conflicting entry.
 * **State Recovery:** If your PC was powered off, asleep, or locked when a scheduled change should have fired, ProperHush automatically catches up to the most recent missed schedule on boot, wake, or unlock—without overwriting manual changes you've already made afterward.
-<p align="center"><img width="600" src="https://github.com/user-attachments/assets/ee9e3810-7d11-48d1-a543-97e4013ddd3f" /></p>
+<p align="center"><img width="600" src="https://github.com/user-attachments/assets/bc5486d6-f2a5-4680-a0d7-cd49d394b9c6" /></p>
 
 ### System Tray Widget & Live Visualizer
 * **Quick Tray Access:** Left-click the tray icon to slide the popup in or out from behind the taskbar itself. Double-clicks are swallowed cleanly, and right-clicking opens the compact **Options / Exit** menu.
@@ -105,16 +105,20 @@ Choose whichever version:
 
 ## Check Out My Other Projects
 
-* **ProperDim:** Dependable screen brightness and dimming utility built for non-DDC displays (HD TVs, stubborn monitors, etc.) and regular monitors alike—featuring an automated scheduler with state recovery, global hotkeys, and custom minimum brightness.
+* **ProperDim:** Dependable screen brightness and dimming utility built for non-DDC displays (HD TVs, stubborn monitors, etc.) and regular monitors alike—featuring an automated scheduler with state recovery, global hotkeys, and custom minimum brightness. Win 10/11.
   * GitHub: https://github.com/crustyoldhuman/ProperDim
   * Microsoft Store: https://apps.microsoft.com/detail/9p4lhj799hxm
-* **Rapt Video Player:** Zero-bloat, dark-room video and audio player with no-fuss GPU Super Resolution, ambient edge glow, CRT filter, draggable/syncable subtitles, and an audio visualizer.
+* **Rapt Video Player:** Zero-bloat, dark-room video and audio player with no-fuss GPU Super Resolution, ambient edge glow, CRT filter, draggable/syncable subtitles, and an audio visualizer. Win 10/11.
   * Try in Browser: https://crustyoldhuman.github.io/Rapt/RaptVideoPlayer.html
   * GitHub: https://github.com/crustyoldhuman/Rapt
   * Microsoft Store: https://apps.microsoft.com/detail/9p074tf9rtj2
-* **SkyPeek:** Compact, privacy-respecting Windows system tray weather app featuring live radar, 24-hour and 10-day forecasts, granular alerts, and full keyboard accessibility with zero ads, sign-ups, or API keys.
+* **SkyPeek:** Compact, privacy-respecting Windows system tray weather app featuring live radar, 24-hour and 10-day forecasts, granular alerts, and full keyboard accessibility with zero ads, sign-ups, or API keys. Win 10/11.
   * GitHub: https://github.com/crustyoldhuman/SkyPeek
   * Microsoft Store: https://apps.microsoft.com/detail/9pk6cb35bsgd
+* **ReadyRadar:** A highly polished and immediate radar app covering all 50 states in USA. Simple to use, free, no sign ups, no API keys, and advanced features. For Android 10 and up.
+  * GitHub: https://github.com/crustyoldhuman/ReadyRadar
+* **FeelFile:** An easy way to log and track your emotions on your android phone. Features 100+ emotions, reminder alarms, importing/exporting, and more. For Android 10 and up.
+  * GitHub: https://github.com/crustyoldhuman/FeelFile
 
 If you like ProperHush and want to say "yo", feel free to check out my streams on [Twitch](https://www.twitch.tv/crustyoldhuman) / [YouTube](https://youtube.com/@crustyoldhuman) or [throw me a coffee](https://www.paypal.com/ncp/payment/Q8QU63UWEDDVQ).
 
