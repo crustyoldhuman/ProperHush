@@ -37,7 +37,7 @@ Instead of running a bloated audio suite or hijacking your system mixer, ProperH
 * **Fast Time Entry:** Supports both **12-hour (AM/PM)** and **24-hour** clock modes, direct keyboard digit typing, stepper buttons, and mouse-wheel scrolling over the hour and minute controls.
 * **Conflict Guard:** Prevents duplicate overlapping schedules by highlighting and smoothly scrolling directly to the conflicting entry.
 * **State Recovery:** If your PC was powered off, asleep, or locked when a scheduled change should have fired, ProperHush automatically catches up to the most recent missed schedule on boot, wake, or unlock—without overwriting manual changes you've already made afterward.
-<p align="center"><img width="600" src="https://github.com/user-attachments/assets/ee9e3810-7d11-48d1-a543-97e4013ddd3f" /></p>
+<p align="center"><img width="600" src="https://github.com/user-attachments/assets/bc5486d6-f2a5-4680-a0d7-cd49d394b9c6" /></p>
 
 ### System Tray Widget & Live Visualizer
 * **Quick Tray Access:** Left-click the tray icon to slide the popup in or out from behind the taskbar itself. Double-clicks are swallowed cleanly, and right-clicking opens the compact **Options / Exit** menu.
